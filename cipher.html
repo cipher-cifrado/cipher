@@ -1,14 +1,38 @@
 <!DOCTYPE html>
 <!--
-  Cipher 1.0.0 (2026-10-16) · cifrado AES-256-GCM + Argon2id, 100 % local
+  Cipher 1.0.1 (2026-10-16) · cifrado AES-256-GCM + Argon2id, 100 % local
+  https://github.com/rkarillo-tech/cipher
+
+  MIT License
+
   Copyright (c) 2026 Rafael Karino Arillo (rkarillo-tech)
-  Licencia MIT: https://github.com/rkarillo-tech/cipher/blob/main/LICENSE
-  Terceros: https://github.com/rkarillo-tech/cipher/blob/main/THIRD_PARTY_NOTICES.md
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+  Componentes de terceros (hash-wasm, Instrument Serif, JetBrains Mono, EFF Wordlist):
+  ver «Licencia y créditos» al pie de la aplicación y
+  https://github.com/rkarillo-tech/cipher/blob/main/THIRD_PARTY_NOTICES.md
 -->
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sPJ7Mmh0Fi/T+GVaGZT4WIHEMq/YfF23Flyb93WmykE=' 'sha256-w48KrMUZnU2zdus7IzarOMSYH9AVA5vAK7iNVtQnFUI=' 'sha256-mlhnScjlsQIb0jP06eRGnsE/zPaI8oQV810SZ/Kwp18=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sPJ7Mmh0Fi/T+GVaGZT4WIHEMq/YfF23Flyb93WmykE=' 'sha256-w48KrMUZnU2zdus7IzarOMSYH9AVA5vAK7iNVtQnFUI=' 'sha256-q8+yEqYN6JFshhmmIO8lOQFF7G6FgXreGiBtlZfO0aU=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark light">
@@ -281,6 +305,19 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
 .footnote { margin-top: 22px; font-size: 11px; color: var(--dim); line-height: 1.75; }
 .footnote p + p { margin-top: 12px; }
 .footnote .credits { color: var(--dim); }
+.footnote .link-inline { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; cursor: pointer; font-size: inherit; letter-spacing: inherit; }
+.footnote .link-inline:hover { color: var(--accent); }
+.lic { padding: 4px 15px 16px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+.lic p { margin-bottom: 10px; }
+.lic a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; }
+.lic a:hover { color: var(--accent); }
+.lic-text { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 10.5px; line-height: 1.6; color: var(--dim); background: var(--bg-2); border: 1px solid var(--border); padding: 12px 14px; border-radius: 2px; margin: 8px 0 14px; max-height: 260px; overflow: auto; }
+.lic-h { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 6px 0 8px; }
+.lic-list { list-style: none; display: grid; gap: 8px; }
+.lic-list li { border-bottom: 1px dashed var(--border); padding-bottom: 8px; }
+.lic-list strong { color: var(--text); font-weight: 600; }
+.lic-list details > summary { cursor: pointer; color: var(--accent); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; margin-top: 4px; list-style: none; }
+.lic-list details > summary::-webkit-details-marker { display: none; }
 .footnote a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; }
 .footnote a:hover { color: var(--accent); }
 .footnote em { font-family: 'Instrument Serif', serif; font-style: italic; color: var(--muted); font-size: 12.5px; }
@@ -325,6 +362,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
         <span class="badge">AES-256-GCM</span>
         <span class="badge">Argon2id</span>
         <span class="badge hot" title="La política de seguridad de la página bloquea cualquier conexión de red">Sin red</span>
+        <button class="badge" id="licBadge" type="button" title="Ver la licencia y los créditos">MIT</button>
       </div>
       <div class="top-actions">
         <button class="ghost" id="lockBtn" type="button" title="Borra claves, textos y resultados de la memoria de la página">Bloquear</button>
@@ -503,6 +541,176 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
       <ul class="st-list" id="stList"></ul>
     </details>
 
+    <details class="selftest" id="licDetails">
+      <summary><span>Licencia y créditos</span><span>MIT</span></summary>
+      <div class="lic">
+        <p>Cipher 1.0.1 · © 2026 Rafael Karino Arillo (rkarillo-tech) · <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">github.com/rkarillo-tech/cipher</a></p>
+        <p>Software libre con licencia MIT: puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales,
+        siempre que conserves este aviso de copyright y el texto de la licencia. Se ofrece tal cual, sin garantía de ningún tipo.</p>
+        <pre class="lic-text">MIT License
+
+Copyright (c) 2026 Rafael Karino Arillo (rkarillo-tech)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+        <div class="lic-h">Componentes de terceros incluidos</div>
+        <ul class="lic-list">
+          <li><strong>hash-wasm</strong> 4.12 (Argon2id) — MIT © 2020 Dani Biró
+            <details><summary>Ver licencia</summary><pre class="lic-text">MIT License
+
+Copyright (c) 2020 Dani Biró
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Embedded C implementations might use other, similarly permissive licenses.
+Check the beginning of the files from the /src directory.
+
+Special thank you to the authors of original C algorithms:
+- Alexander Peslyak &lt;solar@openwall.com&gt;
+- Aleksey Kravchenko &lt;rhash.admin@gmail.com&gt;
+- Colin Percival
+- Stephan Brumme &lt;create@stephan-brumme.com&gt;
+- Steve Reid &lt;steve@edmweb.com&gt;
+- Samuel Neves &lt;sneves@dei.uc.pt&gt;
+- Solar Designer &lt;solar@openwall.com&gt;
+- Project Nayuki
+- ARM Limited
+- Yanbo Li dreamfly281@gmail.com, goldboar@163.comYanbo Li
+- Mark Adler
+- Yann Collet</pre></details></li>
+          <li><strong>Instrument Serif</strong> — © 2022 The Instrument Serif Project Authors · SIL Open Font License 1.1</li>
+          <li><strong>JetBrains Mono</strong> — © 2020 The JetBrains Mono Project Authors · SIL Open Font License 1.1
+            <details><summary>Ver licencia SIL OFL 1.1</summary><pre class="lic-text">Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION &amp; CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></li>
+          <li><strong>EFF Large Wordlist</strong> — © Electronic Frontier Foundation · CC BY 3.0 US
+            (<a href="https://www.eff.org/dice" target="_blank" rel="noopener noreferrer">eff.org/dice</a>, usada sin cambios en las palabras)</li>
+        </ul>
+      </div>
+    </details>
+
     <div class="footnote">
       <p><em>Cómo funciona.</em> La clave se deriva con Argon2id (resistente a GPU y ASIC) o PBKDF2. De ese secreto, HKDF-SHA256 obtiene
       dos subclaves independientes: una cifra con AES-256-GCM y otra firma la cabecera (HMAC). Así una clave errónea se detecta
@@ -514,10 +722,8 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
       <p><em>Fichero llave.</em> Opcional: su huella SHA-256 se mezcla con la clave. Úsalo como segundo factor y guárdalo sin modificar;
       un solo bit distinto y el descifrado es imposible.</p>
       <p><em>Recordatorio.</em> Sin la clave (y el fichero llave, si lo usaste) los datos son irrecuperables. No existe «olvidé mi contraseña».</p>
-      <p class="credits">Cipher 1.0.0 · formato v2 · licencia MIT ·
-      <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">código fuente y descargas</a>.
-      Incluye hash-wasm (MIT), Instrument Serif y JetBrains Mono (SIL OFL 1.1) y la lista de palabras de la EFF (CC BY 3.0 US).</p>
-    </div>
+      <p class="credits">Cipher 1.0.1 · © 2026 Rafael Karino Arillo · <button class="link-inline" type="button" id="licLink">Licencia MIT</button> ·
+      <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">código fuente y descargas</a></p>    </div>
   </footer>
 </div>
 
@@ -1678,6 +1884,9 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
   $('#lockBtn').addEventListener('click', () => wipe('Bloqueado: claves, textos y resultados borrados.'));
   $('#themeBtn').addEventListener('click', toggleTheme);
   $('#stBadge').addEventListener('click', () => { const d = $('#stDetails'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  const openLicense = () => { const d = $('#licDetails'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('#licBadge').addEventListener('click', openLicense);
+  $('#licLink').addEventListener('click', openLicense);
 
   document.addEventListener('keydown', (e) => {
     touch();

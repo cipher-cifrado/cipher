@@ -78,6 +78,10 @@ def main():
         pg.goto(URL)
         pg.wait_for_selector("#stBadge.ok, #stBadge.bad", timeout=30000)
         check("autotest 8/8", "8/8" in pg.inner_text("#stBadge"), pg.inner_text("#stBadge"))
+        pg.click("#licBadge"); time.sleep(0.3)
+        lic = pg.inner_text("#licDetails")
+        check("licencia MIT visible y completa", pg.get_attribute("#licDetails", "open") is not None
+              and "Permission is hereby granted" in lic and "Rafael Karino Arillo" in lic and "SIL" in lic)
 
         # Texto
         msg = "Mensaje de prueba ✓ con tildes: ñandú, acción"

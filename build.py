@@ -57,6 +57,22 @@ for key, value in blocks.items():
     html = html.replace("{{%s}}" % key, value)
 html = html.replace("{{VERSION}}", version)
 
+# Textos de licencia, desde los mismos ficheros del repositorio (una sola fuente de verdad)
+import html as _html
+ofl_body = text("vendor", "fonts", "JetBrainsMono-OFL.txt")
+ofl_body = ofl_body[ofl_body.index("This Font Software"):]
+assert ofl_body == (lambda s: s[s.index("This Font Software"):])(text("vendor", "fonts", "InstrumentSerif-OFL.txt"))
+licenses = {
+    "LICENSE_MIT": text("LICENSE").strip(),
+    "LICENSE_HASHWASM": text("vendor", "hash-wasm.LICENSE").strip(),
+    "LICENSE_OFL": ("Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)\n"
+                    "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)\n\n"
+                    + ofl_body.strip()),
+}
+for key, value in licenses.items():
+    assert html.count("{{%s}}" % key) == 1, key
+    html = html.replace("{{%s}}" % key, _html.escape(value, quote=False))
+
 # Política de seguridad: solo se ejecutan los <script> (sin type) cuya huella SHA-256 coincide,
 # la página no puede abrir conexiones de red y el Worker solo puede crearse desde un blob: propio.
 hashes = []
@@ -87,11 +103,15 @@ assert not leftover, leftover
 notice = (
     "<!--\n"
     "  Cipher %s (%s) · cifrado AES-256-GCM + Argon2id, 100 %% local\n"
-    "  Copyright (c) 2026 Rafael Karino Arillo (rkarillo-tech)\n"
-    "  Licencia MIT: https://github.com/rkarillo-tech/cipher/blob/main/LICENSE\n"
-    "  Terceros: https://github.com/rkarillo-tech/cipher/blob/main/THIRD_PARTY_NOTICES.md\n"
+    "  https://github.com/rkarillo-tech/cipher\n\n"
+    "%s\n\n"
+    "  Componentes de terceros (hash-wasm, Instrument Serif, JetBrains Mono, EFF Wordlist):\n"
+    "  ver «Licencia y créditos» al pie de la aplicación y\n"
+    "  https://github.com/rkarillo-tech/cipher/blob/main/THIRD_PARTY_NOTICES.md\n"
     "-->\n"
-) % (version, datetime.date.today().isoformat())
+) % (version, datetime.date.today().isoformat(),
+     "\n".join(("  " + line).rstrip() for line in text("LICENSE").strip().splitlines()))
+assert "--" not in notice[4:-4], "El aviso no puede contener '--' dentro del comentario"
 assert html.startswith("<!DOCTYPE html>\n")
 html = html.replace("<!DOCTYPE html>\n", "<!DOCTYPE html>\n" + notice, 1)
 

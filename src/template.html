@@ -275,6 +275,19 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
 .footnote { margin-top: 22px; font-size: 11px; color: var(--dim); line-height: 1.75; }
 .footnote p + p { margin-top: 12px; }
 .footnote .credits { color: var(--dim); }
+.footnote .link-inline { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; cursor: pointer; font-size: inherit; letter-spacing: inherit; }
+.footnote .link-inline:hover { color: var(--accent); }
+.lic { padding: 4px 15px 16px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+.lic p { margin-bottom: 10px; }
+.lic a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; }
+.lic a:hover { color: var(--accent); }
+.lic-text { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 10.5px; line-height: 1.6; color: var(--dim); background: var(--bg-2); border: 1px solid var(--border); padding: 12px 14px; border-radius: 2px; margin: 8px 0 14px; max-height: 260px; overflow: auto; }
+.lic-h { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 6px 0 8px; }
+.lic-list { list-style: none; display: grid; gap: 8px; }
+.lic-list li { border-bottom: 1px dashed var(--border); padding-bottom: 8px; }
+.lic-list strong { color: var(--text); font-weight: 600; }
+.lic-list details > summary { cursor: pointer; color: var(--accent); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; margin-top: 4px; list-style: none; }
+.lic-list details > summary::-webkit-details-marker { display: none; }
 .footnote a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; }
 .footnote a:hover { color: var(--accent); }
 .footnote em { font-family: 'Instrument Serif', serif; font-style: italic; color: var(--muted); font-size: 12.5px; }
@@ -319,6 +332,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
         <span class="badge">AES-256-GCM</span>
         <span class="badge">Argon2id</span>
         <span class="badge hot" title="La política de seguridad de la página bloquea cualquier conexión de red">Sin red</span>
+        <button class="badge" id="licBadge" type="button" title="Ver la licencia y los créditos">MIT</button>
       </div>
       <div class="top-actions">
         <button class="ghost" id="lockBtn" type="button" title="Borra claves, textos y resultados de la memoria de la página">Bloquear</button>
@@ -497,6 +511,26 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
       <ul class="st-list" id="stList"></ul>
     </details>
 
+    <details class="selftest" id="licDetails">
+      <summary><span>Licencia y créditos</span><span>MIT</span></summary>
+      <div class="lic">
+        <p>Cipher {{VERSION}} · © 2026 Rafael Karino Arillo (rkarillo-tech) · <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">github.com/rkarillo-tech/cipher</a></p>
+        <p>Software libre con licencia MIT: puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales,
+        siempre que conserves este aviso de copyright y el texto de la licencia. Se ofrece tal cual, sin garantía de ningún tipo.</p>
+        <pre class="lic-text">{{LICENSE_MIT}}</pre>
+        <div class="lic-h">Componentes de terceros incluidos</div>
+        <ul class="lic-list">
+          <li><strong>hash-wasm</strong> 4.12 (Argon2id) — MIT © 2020 Dani Biró
+            <details><summary>Ver licencia</summary><pre class="lic-text">{{LICENSE_HASHWASM}}</pre></details></li>
+          <li><strong>Instrument Serif</strong> — © 2022 The Instrument Serif Project Authors · SIL Open Font License 1.1</li>
+          <li><strong>JetBrains Mono</strong> — © 2020 The JetBrains Mono Project Authors · SIL Open Font License 1.1
+            <details><summary>Ver licencia SIL OFL 1.1</summary><pre class="lic-text">{{LICENSE_OFL}}</pre></details></li>
+          <li><strong>EFF Large Wordlist</strong> — © Electronic Frontier Foundation · CC BY 3.0 US
+            (<a href="https://www.eff.org/dice" target="_blank" rel="noopener noreferrer">eff.org/dice</a>, usada sin cambios en las palabras)</li>
+        </ul>
+      </div>
+    </details>
+
     <div class="footnote">
       <p><em>Cómo funciona.</em> La clave se deriva con Argon2id (resistente a GPU y ASIC) o PBKDF2. De ese secreto, HKDF-SHA256 obtiene
       dos subclaves independientes: una cifra con AES-256-GCM y otra firma la cabecera (HMAC). Así una clave errónea se detecta
@@ -508,10 +542,8 @@ footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26p
       <p><em>Fichero llave.</em> Opcional: su huella SHA-256 se mezcla con la clave. Úsalo como segundo factor y guárdalo sin modificar;
       un solo bit distinto y el descifrado es imposible.</p>
       <p><em>Recordatorio.</em> Sin la clave (y el fichero llave, si lo usaste) los datos son irrecuperables. No existe «olvidé mi contraseña».</p>
-      <p class="credits">Cipher {{VERSION}} · formato v2 · licencia MIT ·
-      <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">código fuente y descargas</a>.
-      Incluye hash-wasm (MIT), Instrument Serif y JetBrains Mono (SIL OFL 1.1) y la lista de palabras de la EFF (CC BY 3.0 US).</p>
-    </div>
+      <p class="credits">Cipher {{VERSION}} · © 2026 Rafael Karino Arillo · <button class="link-inline" type="button" id="licLink">Licencia MIT</button> ·
+      <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">código fuente y descargas</a></p>    </div>
   </footer>
 </div>
 

@@ -12,7 +12,7 @@ jobs:
       - name: cipher.html coincide con el código fuente
         run: |
           python3 build.py /tmp/cipher.html
-          diff <(tail -n +8 cipher.html) <(tail -n +8 /tmp/cipher.html) > /dev/null \
+          diff <(sed 3d cipher.html) <(sed 3d /tmp/cipher.html) > /dev/null \
             || { echo "cipher.html no está al día: ejecuta python3 build.py"; exit 1; }
       - name: Dependencias
         run: |

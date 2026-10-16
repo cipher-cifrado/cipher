@@ -777,6 +777,9 @@
   $('#lockBtn').addEventListener('click', () => wipe('Bloqueado: claves, textos y resultados borrados.'));
   $('#themeBtn').addEventListener('click', toggleTheme);
   $('#stBadge').addEventListener('click', () => { const d = $('#stDetails'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  const openLicense = () => { const d = $('#licDetails'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('#licBadge').addEventListener('click', openLicense);
+  $('#licLink').addEventListener('click', openLicense);
 
   document.addEventListener('keydown', (e) => {
     touch();
