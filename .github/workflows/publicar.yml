@@ -1,0 +1,31 @@
+# Al publicar una Release (p. ej. v1.0.0) desde la web de GitHub, construye cipher.html,
+# lo prueba y lo adjunta a esa Release junto con cipher.py y la huella SHA-256.
+name: Adjuntar el HTML a la versión
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  html:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Comprobar que la etiqueta coincide con VERSION
+        run: test "v$(cat VERSION)" = "${{ github.event.release.tag_name }}"
+      - name: Construir el HTML
+        run: python3 build.py
+      - name: Probar
+        run: |
+          python3 -m pip install --quiet cryptography argon2-cffi playwright
+          python3 -m playwright install --with-deps chromium
+          python3 tests/test_cli.py
+          python3 tests/test_browser.py
+      - name: Adjuntar a la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum cipher.html cipher.py > SHA256SUMS.txt
+          gh release upload "${{ github.event.release.tag_name }}" cipher.html cipher.py SHA256SUMS.txt --clobber
