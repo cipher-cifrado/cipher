@@ -93,6 +93,7 @@ src/worker.js         Bucle del Web Worker con control de flujo
 src/app.js            Interfaz
 src/kat.json          Vectores de prueba conocidos (generados con tools/gen_kat.py)
 vendor/               Argon2id (hash-wasm), fuentes y lista de palabras EFF, con sus licencias
+assets/               Icono (icon.svg y sus PNG, generados con tools/gen_icons.py)
 tests/                Pruebas de la CLI y de extremo a extremo con Playwright
 ```
 

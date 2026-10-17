@@ -40,6 +40,12 @@ fonts = {
 for key, name in fonts.items():
     html = html.replace("{{%s}}" % key, b64("vendor", "fonts", name))
 
+# Icono de la pestaña: SVG y PNG embebidos como data: (la CSP permite img-src data:)
+icons = {"ICON_SVG": ("assets", "icon.svg"), "ICON_PNG32": ("assets", "icon-32.png"), "ICON_PNG180": ("assets", "icon-180.png")}
+for key, path in icons.items():
+    assert html.count("{{%s}}" % key) == 1, key
+    html = html.replace("{{%s}}" % key, b64(*path))
+
 words = text("vendor", "eff_large_wordlist.txt").split()
 assert len(words) == 7776 and len(set(words)) == 7776, "La lista EFF debe tener 7776 palabras distintas"
 

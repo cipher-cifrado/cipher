@@ -78,6 +78,10 @@ def main():
         pg.goto(URL)
         pg.wait_for_selector("#stBadge.ok, #stBadge.bad", timeout=30000)
         check("autotest 8/8", "8/8" in pg.inner_text("#stBadge"), pg.inner_text("#stBadge"))
+        icons = pg.eval_on_selector_all('link[rel~="icon"], link[rel="apple-touch-icon"]', "els => els.map(e => e.href.slice(0, 22))")
+        decoded = pg.evaluate("""() => Promise.all([...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map(l =>
+            new Promise(r => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0); i.onerror = () => r(false); i.src = l.href; })))""")
+        check("icono de pestaña embebido (SVG + PNG) y válido", len(icons) == 3 and all(decoded), str(icons))
         pg.click("#licBadge"); time.sleep(0.3)
         lic = pg.inner_text("#licDetails")
         check("licencia MIT visible y completa", pg.get_attribute("#licDetails", "open") is not None
