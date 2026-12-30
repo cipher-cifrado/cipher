@@ -47,6 +47,7 @@ class App:
 
     def __init__(self, ctx, url=APP, lista=True, movil=False):
         self.p = ctx.new_page()
+        self.webkit = ctx.browser.browser_type.name == "webkit"
         self.quejas: list = []
         self.salidas: list = []
         self.p.on("console", lambda m: self.quejas.append(m.text) if m.type in ("error", "warning") else None)
@@ -96,7 +97,8 @@ class App:
         with self.p.expect_download() as d:
             self.p.click(selector)
         with open(d.value.path(), "rb") as f:
-            return d.value.suggested_filename, f.read()
+            nombre = d.value.suggested_filename
+            return (nombre.replace("_", " ") if self.webkit else nombre), f.read()  # Playwright cambia ahí los espacios por «_»
 
     def mensaje(self) -> str:
         return self.espera("() => document.querySelector('.mensaje').textContent")
@@ -108,8 +110,12 @@ class App:
         self.p.click("#borrar-todo")
         return self
 
+    # Firefox comenta sus asuntos internos, y WebKit que un trabajador no puede leer ficheros en una página abierta
+    # desde el disco: la aplicación lo prueba a propósito y, en ese caso, los lee desde la página.
+    ESPERADAS = (r"execution of microtasks", r"Cannot load blob:null")
+
     def cierra(self, permitidas=()):
-        malas = [q for q in self.quejas if not any(re.search(x, q) for x in permitidas)]
+        malas = [q for q in self.quejas if not any(re.search(x, q) for x in (*self.ESPERADAS, *permitidas))]
         ok("sin errores en la consola", not malas, malas[:3])
         ok("sin intentos de conexión", not self.salidas, self.salidas[:3])
         self.p.close(run_before_unload=False)

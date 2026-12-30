@@ -985,19 +985,18 @@ def cmd_rekey(a) -> None:
     opener = Opener(a)
     new = None
     for path in a.paths:
-        with open(path, "rb") as f:
+        # En este orden: al salir se cierra primero el original, y Windows ya deja sustituirlo
+        with atomic(path, force=True) as out, open(path, "rb") as f:
             c = opener(f)
             if c.h.version != 3:
                 raise CipherError("OLD", f"{path} usa el formato v{c.h.version}. Ábrelo con decrypt y vuelve a cifrarlo.")
             if new is None:
                 pw = ask_password(a, confirm=True, prompt="Clave nueva: ", env="CIPHER_NEW_PASSWORD")
                 new = make_locks(a, pw, keyfile_digest(a.new_keyfile), a.recovery, [], LEVELS[a.level][1])
-            header = c.rekey(new[0])
-            with atomic(path, force=True) as out:
-                out.write(header)
-                f.seek(c.h.length)
-                for d in iter(lambda: f.read(1 << 20), b""):
-                    out.write(d)
+            out.write(c.rekey(new[0]))
+            f.seek(c.h.length)
+            for d in iter(lambda: f.read(1 << 20), b""):
+                out.write(d)
         print(f"{path}: clave cambiada")
     show_code(new[1] if new else "")
 
