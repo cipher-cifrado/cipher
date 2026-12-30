@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """
-CIPHER — implementación de referencia en Python (formato v2, lectura v1).
+Cipher en la terminal. Compatible byte a byte con cipher.html.
 
-Compatible byte a byte con cipher.html. Sirve para:
-  * descifrar tus .enc sin navegador (garantía de recuperación a largo plazo),
+Para qué sirve:
+  * abrir tus .enc sin navegador, hoy o dentro de muchos años (abre los formatos v1, v2 y v3),
   * cifrar desde scripts o por lotes,
-  * auditar el formato con una segunda implementación independiente.
+  * comprobar el formato con una segunda implementación independiente (docs/FORMATO.md).
 
-Dependencias:  pip install cryptography argon2-cffi
+Instalación:  pip install cryptography      (versión 48 o posterior)
 
-Uso rápido:
-  python3 cipher.py encrypt informe.pdf                 -> informe.pdf.enc
-  python3 cipher.py decrypt informe.pdf.enc             -> informe.pdf
-  python3 cipher.py encrypt informe.pdf --keyfile llave.jpg --profile max
-  echo "secreto" | python3 cipher.py text-encrypt       -> bloque armado
-  python3 cipher.py text-decrypt < mensaje.txt
-  python3 cipher.py inspect informe.pdf.enc
+Lo más habitual:
+  python cipher.py encrypt informe.pdf                 crea informe.pdf.enc
+  python cipher.py encrypt fotos/ notas.txt -o viaje.enc   varias cosas en un solo .enc
+  python cipher.py decrypt viaje.enc                   recupera los ficheros con su nombre
+  python cipher.py list viaje.enc                      enseña qué hay dentro sin sacarlo
+  python cipher.py rekey viaje.enc                     cambia la clave sin volver a cifrar
+  echo "hola" | python cipher.py text-encrypt          devuelve un mensaje para pegar
+  python cipher.py mailbox-new Ana                     crea un buzón para que otros te cifren cosas
 
-La clave se pide por teclado (con confirmación al cifrar). Para scripts:
-variable de entorno CIPHER_PASSWORD o --password-file RUTA.
+La clave se pide por teclado. En scripts: variable CIPHER_PASSWORD o --password-file FICHERO.
 """
 
 from __future__ import annotations
@@ -28,167 +28,187 @@ import base64
 import getpass
 import hashlib
 import hmac
+import io
 import json
+import mimetypes
 import os
 import re
+import stat
 import struct
 import sys
 import tempfile
 import time
 import unicodedata
-from dataclasses import dataclass
-from typing import BinaryIO, Callable, Optional
+from dataclasses import dataclass, field
+from typing import BinaryIO, Callable, Iterator, Optional
 
 try:
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     from cryptography.exceptions import InvalidTag
-    from argon2.low_level import Type as _A2Type, hash_secret_raw as _argon2_raw
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
+    from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 except ImportError as _e:  # pragma: no cover
-    sys.stderr.write("Faltan dependencias: pip install cryptography argon2-cffi\n")
+    sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
+VERSION = "2.0.0"
+
 # --------------------------------------------------------------------------- #
-# Constantes del formato
+# Constantes del formato (docs/FORMATO.md)
 # --------------------------------------------------------------------------- #
 MAGIC = b"BCPH"
-V2 = 2
-V2_HEADER_LEN = 72          # cabecera completa (incluye compromiso de 32 B)
-V2_PRE_COMMIT = 40          # bytes de cabecera cubiertos por el HMAC de compromiso
-KDF_PBKDF2 = 1
-KDF_ARGON2ID = 2
-FLAG_KEYFILE = 0x01
-KNOWN_FLAGS = FLAG_KEYFILE
-NONCE_META = 0x02
-NONCE_LAST = 0x01
+PREAMBLE = 24
 TAG = 16
-MAX_META = 65536
-INFO_ENC = b"CIPHER-v2/enc"
-INFO_COMMIT = b"CIPHER-v2/commit"
+SUITE_AES, SUITE_DOUBLE = 1, 2
+KDF_PBKDF2, KDF_ARGON2ID = 1, 2
+SLOT_PASSWORD, SLOT_MAILBOX = 1, 2
+NEEDS_KEYFILE, IS_RECOVERY = 1, 2
+KEM_XWING, KEM_CT = 1, 1120
+CHUNK_LOG2 = 20
+MIN_CONTENT = 128
+MAX_MANIFEST = 32 * 1024 * 1024
+NONCE0 = bytes(12)
 
-PROFILES = {
-    # RFC 9106, segunda recomendación (64 MiB, t=3, p=4)
-    "standard": dict(kdf=KDF_ARGON2ID, p1=65536, p2=3, p3=4),
-    "max": dict(kdf=KDF_ARGON2ID, p1=262144, p2=4, p3=4),
-    # OWASP 2023 para PBKDF2-HMAC-SHA256
-    "compat": dict(kdf=KDF_PBKDF2, p1=600000, p2=0, p3=0),
+LEVELS = {
+    "alto": (SUITE_AES, (KDF_ARGON2ID, 262144, 3, 1)),
+    "maximo": (SUITE_DOUBLE, (KDF_ARGON2ID, 524288, 4, 1)),
 }
 
-V1_HEADER_LEN = 37
+MESSAGES = {
+    "NOT_CIPHER": "Esto no está cifrado con Cipher.",
+    "VERSION": "Está cifrado con una versión de Cipher más nueva que esta. Actualiza Cipher para abrirlo.",
+    "HEADER": "El principio del fichero está dañado y no se puede leer.",
+    "DAMAGED": "Está dañado o alguien lo ha modificado.",
+    "TRUNCATED": "Está incompleto o dañado. Vuelve a descargarlo o a copiarlo.",
+    "BAD_KEY": "La clave no es correcta.",
+    "BAD_KEY_OR_KEYFILE": "La clave o el fichero llave no son correctos.",
+    "KEYFILE_REQUIRED": "Se cifró con un fichero llave. Añádelo con --keyfile.",
+    "MAILBOX_REQUIRED": "Está cifrado para un buzón. Indica el fichero del buzón con --mailbox.",
+    "BAD_MAILBOX": "Está cifrado para otro buzón, no para este.",
+    "MEMORY": "Este equipo no tiene memoria libre suficiente para comprobar la clave.",
+}
 
 
 class CipherError(Exception):
-    def __init__(self, code: str, msg: str):
-        super().__init__(msg)
-        self.code = code
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(MESSAGES.get(code, detail or code))
+        self.code, self.detail = code, detail
 
 
 # --------------------------------------------------------------------------- #
-# Cabecera
+# Primitivas
 # --------------------------------------------------------------------------- #
-@dataclass
-class Header:
-    version: int
-    flags: int = 0
-    kdf: int = 0
-    p1: int = 0
-    p2: int = 0
-    p3: int = 0
-    chunk_log2: int = 20
-    salt: bytes = b""
-    prefix: bytes = b""
-    commit: bytes = b""
-    raw: bytes = b""
-    # solo v1
-    iv: bytes = b""
+def hkdf(ikm: bytes, salt: bytes, info: bytes, length: int = 32) -> bytes:
+    return HKDF(algorithm=hashes.SHA256(), length=length, salt=salt, info=info).derive(ikm)
 
-    @property
-    def chunk_size(self) -> int:
-        return 1 << self.chunk_log2
+
+def hmac256(key: bytes, data: bytes) -> bytes:
+    return hmac.new(key, data, hashlib.sha256).digest()
+
+
+def label(name: str, *extra: int) -> bytes:
+    return b"CIPHER-v3/" + name.encode() + bytes([0, *extra])
+
+
+def key_len(suite: int) -> int:
+    return 64 if suite == SUITE_DOUBLE else 32
+
+
+def overhead(suite: int) -> int:
+    return 2 * TAG if suite == SUITE_DOUBLE else TAG
+
+
+class Suite:
+    """AES-256-GCM y, si el nivel es máximo, ChaCha20-Poly1305 por encima con otra clave."""
+
+    def __init__(self, suite: int, keys: bytes) -> None:
+        self.inner = AESGCM(keys[:32])
+        self.outer = ChaCha20Poly1305(keys[32:64]) if suite == SUITE_DOUBLE else None
+
+    def seal(self, nonce: bytes, aad: bytes, plain: bytes) -> bytes:
+        c = self.inner.encrypt(nonce, plain, aad)
+        return self.outer.encrypt(nonce, c, aad) if self.outer else c
+
+    def open(self, nonce: bytes, aad: bytes, sealed: bytes) -> bytes:
+        return self.inner.decrypt(nonce, self.outer.decrypt(nonce, sealed, aad) if self.outer else sealed, aad)
+
+
+def nonce(index: int, last: bool) -> bytes:
+    return index.to_bytes(11, "big") + bytes([1 if last else 0])
+
+
+@dataclass(frozen=True)
+class Kdf:
+    id: int
+    p1: int
+    p2: int
+    p3: int
+    salt: bytes
+
+    def check(self) -> "Kdf":
+        if self.id == KDF_ARGON2ID:
+            ok = 8192 <= self.p1 <= 2097152 and 1 <= self.p2 <= 20 and 1 <= self.p3 <= 16 and self.p1 * self.p2 <= 16777216
+        else:
+            ok = self.id == KDF_PBKDF2 and 100_000 <= self.p1 <= 10_000_000 and self.p2 == 0 and self.p3 == 0
+        if not ok:
+            raise CipherError("HEADER", "derivación de clave fuera de los límites admitidos")
+        return self
+
+    def stretch(self, password: str, version: int = 3) -> bytes:
+        """De la clave escrita a 32 bytes: el paso caro a propósito."""
+        raw = password_bytes(password, version)
+        if self.id == KDF_PBKDF2:
+            return hashlib.pbkdf2_hmac("sha256", raw, self.salt, self.p1, 32)
+        try:
+            return Argon2id(salt=self.salt, length=32, iterations=self.p2, lanes=self.p3, memory_cost=self.p1).derive(raw)
+        except MemoryError as e:
+            raise CipherError("MEMORY") from e
 
     def describe(self) -> str:
-        if self.version == 1:
-            return f"CIPHER v1 · PBKDF2-SHA256 · {self.p1:,} iter. · AES-256-GCM (monobloque)"
-        if self.kdf == KDF_ARGON2ID:
-            k = f"Argon2id · {self.p1 // 1024} MiB · t={self.p2} · p={self.p3}"
-        else:
-            k = f"PBKDF2-SHA256 · {self.p1:,} iter."
-        kf = " · requiere fichero llave" if self.flags & FLAG_KEYFILE else ""
-        return f"CIPHER v2 · {k} · bloques de {self.chunk_size // 1024} KiB{kf}"
-
-
-def build_header(kdf: int, p1: int, p2: int, p3: int, flags: int, chunk_log2: int,
-                 salt: bytes, prefix: bytes) -> bytearray:
-    h = bytearray(V2_HEADER_LEN)
-    h[0:4] = MAGIC
-    h[4] = V2
-    h[5] = flags
-    h[6] = kdf
-    struct.pack_into("<II", h, 7, p1, p2)
-    h[15] = p3
-    h[16] = chunk_log2
-    h[17:33] = salt
-    h[33:40] = prefix
-    return h
-
-
-def parse_header(b: bytes) -> Header:
-    if len(b) < 5 or b[0:4] != MAGIC:
-        raise CipherError("NOT_CIPHER", "No es un blob CIPHER (cabecera ausente).")
-    ver = b[4]
-    if ver == 1:
-        if len(b) < V1_HEADER_LEN + TAG:
-            raise CipherError("CORRUPT", "Blob v1 demasiado corto.")
-        it = struct.unpack_from("<I", b, 5)[0]
-        if not 1000 <= it <= 10_000_000:
-            raise CipherError("BAD_PARAMS", "Parámetros KDF inválidos.")
-        return Header(version=1, kdf=KDF_PBKDF2, p1=it, salt=bytes(b[9:25]), iv=bytes(b[25:37]))
-    if ver != V2:
-        raise CipherError("VERSION", f"Versión no soportada: v{ver}.")
-    if len(b) < V2_HEADER_LEN:
-        raise CipherError("CORRUPT", "Cabecera v2 truncada.")
-    flags, kdf = b[5], b[6]
-    p1, p2 = struct.unpack_from("<II", b, 7)
-    p3, cl = b[15], b[16]
-    if flags & ~KNOWN_FLAGS:
-        raise CipherError("BAD_PARAMS", "Flags desconocidos en la cabecera.")
-    if kdf == KDF_ARGON2ID:
-        if not (8192 <= p1 <= 1048576 and 1 <= p2 <= 20 and 1 <= p3 <= 16):
-            raise CipherError("BAD_PARAMS", "Parámetros Argon2id fuera de rango.")
-    elif kdf == KDF_PBKDF2:
-        if not (100_000 <= p1 <= 10_000_000 and p2 == 0 and p3 == 0):
-            raise CipherError("BAD_PARAMS", "Parámetros PBKDF2 fuera de rango.")
-    else:
-        raise CipherError("BAD_PARAMS", f"KDF desconocido ({kdf}).")
-    if not 12 <= cl <= 24:
-        raise CipherError("BAD_PARAMS", "Tamaño de bloque fuera de rango.")
-    return Header(version=2, flags=flags, kdf=kdf, p1=p1, p2=p2, p3=p3, chunk_log2=cl,
-                  salt=bytes(b[17:33]), prefix=bytes(b[33:40]), commit=bytes(b[40:72]),
-                  raw=bytes(b[0:72]))
+        if self.id == KDF_ARGON2ID:
+            return f"Argon2id, {self.p1 // 1024} MiB, {self.p2} pasadas" + (f", {self.p3} carriles" if self.p3 > 1 else "")
+        return f"PBKDF2-SHA256, {self.p1:,} iteraciones".replace(",", ".")
 
 
 # --------------------------------------------------------------------------- #
-# Derivación de claves
+# Claves escritas y códigos de recuperación
 # --------------------------------------------------------------------------- #
-def norm_password(pw: str) -> bytes:
-    return unicodedata.normalize("NFC", pw).encode("utf-8")
+B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
-def run_kdf(kdf: int, p1: int, p2: int, p3: int, pw: bytes, salt: bytes) -> bytes:
-    if kdf == KDF_ARGON2ID:
-        return _argon2_raw(pw, salt, time_cost=p2, memory_cost=p1, parallelism=p3,
-                           hash_len=32, type=_A2Type.ID)
-    return hashlib.pbkdf2_hmac("sha256", pw, salt, p1, 32)
+def _luhn32(digits: list[int]) -> int:
+    total, double = 0, True
+    for d in reversed(digits):
+        x = d * 2 if double else d
+        total += x // 32 + x % 32
+        double = not double
+    return (32 - total % 32) % 32
 
 
-def subkeys(ikm: bytes, salt: bytes, keyfile_digest: Optional[bytes]) -> tuple[bytes, bytes]:
-    hsalt = keyfile_digest if keyfile_digest is not None else salt
+def new_recovery_code() -> str:
+    digits = [b & 31 for b in os.urandom(24)]
+    digits.append(_luhn32(digits))
+    s = "".join(B32[d] for d in digits)
+    return "-".join(s[i:i + 5] for i in range(0, 25, 5))
 
-    def hk(info: bytes) -> bytes:
-        return HKDF(algorithm=hashes.SHA256(), length=32, salt=hsalt, info=info).derive(ikm)
 
-    return hk(INFO_ENC), hk(INFO_COMMIT)
+def read_recovery_code(text: str) -> Optional[str]:
+    s = re.sub(r"[\s\-–—_.]", "", text.upper()).replace("I", "1").replace("L", "1").replace("O", "0")
+    if len(s) != 25 or any(c not in B32 for c in s):
+        return None
+    digits = [B32.index(c) for c in s]
+    if _luhn32(digits[:24]) != digits[24]:
+        return None
+    return "-".join(s[i:i + 5] for i in range(0, 25, 5))
+
+
+def password_bytes(password: str, version: int) -> bytes:
+    if version == 1:
+        return password.encode("utf-8")
+    code = read_recovery_code(password) if version >= 3 else None
+    return (code or unicodedata.normalize("NFC", password)).encode("utf-8")
 
 
 def keyfile_digest(path: Optional[str]) -> Optional[bytes]:
@@ -201,312 +221,906 @@ def keyfile_digest(path: Optional[str]) -> Optional[bytes]:
     return h.digest()
 
 
-def nonce(prefix: bytes, counter: int, flag: int) -> bytes:
-    return prefix + struct.pack(">I", counter) + bytes([flag])
+# --------------------------------------------------------------------------- #
+# Buzones: X-Wing (X25519 + ML-KEM-768)
+# --------------------------------------------------------------------------- #
+class XWing:
+    LABEL = b"\\.//^\\"
+
+    @staticmethod
+    def _mlkem():
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mlkem
+            return mlkem
+        except ImportError as e:  # pragma: no cover
+            raise SystemExit("Los buzones necesitan una versión reciente:  pip install --upgrade cryptography") from e
+
+    @classmethod
+    def _expand(cls, seed: bytes):
+        e = hashlib.shake_256(seed).digest(96)
+        return cls._mlkem().MLKEM768PrivateKey.from_seed_bytes(e[:64]), X25519PrivateKey.from_private_bytes(e[64:])
+
+    @classmethod
+    def _combine(cls, ss_m: bytes, ss_x: bytes, ct_x: bytes, pk_x: bytes) -> bytes:
+        return hashlib.sha3_256(ss_m + ss_x + ct_x + pk_x + cls.LABEL).digest()
+
+    @classmethod
+    def public_key(cls, seed: bytes) -> bytes:
+        m, x = cls._expand(seed)
+        return m.public_key().public_bytes_raw() + x.public_key().public_bytes_raw()
+
+    @classmethod
+    def encapsulate(cls, public: bytes) -> tuple[bytes, bytes]:
+        ss_m, ct_m = cls._mlkem().MLKEM768PublicKey.from_public_bytes(public[:1184]).encapsulate()
+        eph = X25519PrivateKey.generate()
+        ct_x = eph.public_key().public_bytes_raw()
+        ss_x = eph.exchange(X25519PublicKey.from_public_bytes(public[1184:]))
+        return ct_m + ct_x, cls._combine(ss_m, ss_x, ct_x, public[1184:])
+
+    @classmethod
+    def decapsulate(cls, ct: bytes, seed: bytes) -> bytes:
+        m, x = cls._expand(seed)
+        ss_x = x.exchange(X25519PublicKey.from_public_bytes(ct[1088:]))
+        return cls._combine(m.decapsulate(ct[:1088]), ss_x, ct[1088:], x.public_key().public_bytes_raw())
+
+
+def mailbox_card(public: bytes, name: str) -> bytes:
+    return bytes([1, KEM_XWING]) + public + name.encode("utf-8")
+
+
+def read_mailbox_card(text: str) -> tuple[bytes, str]:
+    """Admite el enlace completo (…#para=…) o solo la ficha."""
+    m = re.search(r"para=([A-Za-z0-9_-]+)", text)
+    b = from_base64(m.group(1) if m else text.strip())
+    if not b or not 1218 <= len(b) <= 1418 or b[0] != 1 or b[1] != KEM_XWING:
+        raise CipherError("CARD", "Eso no es el enlace de un buzón de Cipher.")
+    return b[2:1218], b[1218:].decode("utf-8", "replace")
 
 
 # --------------------------------------------------------------------------- #
-# Cifrado / descifrado v2 en streaming
+# Cabecera
 # --------------------------------------------------------------------------- #
+@dataclass
+class Slot:
+    type: int
+    flags: int = 0
+    kdf: Optional[Kdf] = None
+    salt: bytes = b""
+    ct: bytes = b""
+    wrapped: bytes = b""
+
+    @property
+    def keyfile(self) -> bool:
+        return bool(self.flags & NEEDS_KEYFILE)
+
+
+@dataclass
+class Header:
+    version: int
+    id: bytes
+    length: int
+    raw: bytes = b""
+    suite: int = SUITE_AES
+    chunk: int = 0
+    slots: list[Slot] = field(default_factory=list)
+    kdfs: list[Kdf] = field(default_factory=list)
+    mac: bytes = b""
+    # solo v1 y v2
+    iv: bytes = b""
+    keyfile: bool = False
+
+    @property
+    def seal(self) -> str:
+        """El número del sello que enseña la aplicación."""
+        h = self.id[:4].hex().upper()
+        return f"{h[:4]} {h[4:]}"
+
+
+def parse_header(b: bytes) -> Header:
+    if len(b) < 5 or b[:4] != MAGIC:
+        raise CipherError("NOT_CIPHER")
+    v = b[4]
+    if v == 1:
+        if len(b) < 37:
+            raise CipherError("TRUNCATED")
+        it = struct.unpack_from("<I", b, 5)[0]
+        if not 1000 <= it <= 10_000_000:
+            raise CipherError("HEADER")
+        return Header(1, b[9:25], 37, kdfs=[Kdf(KDF_PBKDF2, it, 0, 0, b[9:25])], iv=b[25:37])
+    if v == 2:
+        if len(b) < 72:
+            raise CipherError("TRUNCATED")
+        if b[5] & ~1 or not 12 <= b[16] <= 24:
+            raise CipherError("HEADER")
+        kdf = Kdf(b[6], *struct.unpack_from("<II", b, 7), b[15], b[17:33]).check()
+        return Header(2, kdf.salt, 72, raw=b[:72], chunk=1 << b[16], kdfs=[kdf], iv=b[33:40], mac=b[40:72], keyfile=bool(b[5] & 1))
+    if v != 3:
+        raise CipherError("VERSION")
+    if len(b) < 27:
+        raise CipherError("TRUNCATED")
+    suite = b[5]
+    if suite not in (SUITE_AES, SUITE_DOUBLE) or not 16 <= b[6] <= 24 or b[7]:
+        raise CipherError("HEADER")
+    end = 27 + struct.unpack_from("<H", b, 24)[0]
+    if len(b) < end + 32:
+        raise CipherError("TRUNCATED")
+    wrapped = 32 + overhead(suite)
+    slots, kdfs, o = [], [], 27
+    for _ in range(b[26]):
+        if o + 3 > end:
+            raise CipherError("HEADER")
+        kind, n = b[o], struct.unpack_from("<H", b, o + 1)[0]
+        body, o = b[o + 3:o + 3 + n], o + 3 + n
+        if o > end:
+            raise CipherError("HEADER")
+        if kind == SLOT_PASSWORD:
+            if n != 43 + wrapped or body[0] & ~3:
+                raise CipherError("HEADER")
+            kdf = Kdf(body[1], *struct.unpack_from("<II", body, 2), body[10], body[11:27]).check()
+            slots.append(Slot(kind, body[0], kdf, salt=body[27:43], wrapped=body[43:]))
+            if kdf not in kdfs:
+                kdfs.append(kdf)
+        elif kind == SLOT_MAILBOX:
+            if n != 1 + KEM_CT + wrapped or body[0] != KEM_XWING:
+                raise CipherError("HEADER")
+            slots.append(Slot(kind, ct=body[1:1 + KEM_CT], wrapped=body[1 + KEM_CT:]))
+    if o != end or not b[26]:
+        raise CipherError("HEADER")
+    return Header(3, b[8:24], end + 32, b[:end], suite, 1 << b[6], slots, kdfs, b[end:end + 32])
+
+
+@dataclass
+class Lock:
+    """Una forma de abrir el fichero: una clave (ya pasada por Kdf.stretch) o un buzón."""
+    master: bytes = b""
+    kdf: Optional[Kdf] = None
+    keyfile: Optional[bytes] = None
+    recovery: bool = False
+    mailbox: Optional[bytes] = None  # clave pública
+
+
+def _slot_cipher(suite: int, slot: Slot, secret: bytes, file_id: bytes) -> Suite:
+    if slot.type == SLOT_MAILBOX:
+        return Suite(suite, hkdf(secret, file_id, label("mailbox", suite), key_len(suite)))
+    return Suite(suite, hkdf(secret, slot.salt, label("password", suite, slot.flags), key_len(suite)))
+
+
+def build_header(preamble: bytes, file_key: bytes, locks: list[Lock], rnd: Callable[[int], bytes] = os.urandom) -> bytes:
+    suite, file_id, area = preamble[5], preamble[8:24], b""
+    for lk in locks:
+        if lk.mailbox is not None:
+            ct, secret = XWing.encapsulate(lk.mailbox)
+            slot = Slot(SLOT_MAILBOX)
+            body = bytes([KEM_XWING]) + ct
+        else:
+            k = lk.kdf
+            slot = Slot(SLOT_PASSWORD, (NEEDS_KEYFILE if lk.keyfile else 0) | (IS_RECOVERY if lk.recovery else 0), k, rnd(16))
+            secret = lk.master + (lk.keyfile or b"")
+            body = bytes([slot.flags, k.id]) + struct.pack("<II", k.p1, k.p2) + bytes([k.p3]) + k.salt + slot.salt
+        body += _slot_cipher(suite, slot, secret, file_id).seal(NONCE0, preamble, file_key)
+        area += bytes([slot.type]) + struct.pack("<H", len(body)) + body
+    raw = preamble + struct.pack("<H", len(area)) + bytes([len(locks)]) + area
+    return raw + hmac256(hkdf(file_key, file_id, label("header")), raw)
+
+
+# --------------------------------------------------------------------------- #
+# Cifrar
+# --------------------------------------------------------------------------- #
+@dataclass
+class Item:
+    """Algo que meter en el fichero cifrado."""
+    open: Callable[[], BinaryIO]
+    size: int
+    name: str = ""
+    kind: str = ""      # "" fichero, "note" texto, "mailbox" llave de un buzón
+    type: str = ""
+    mtime: int = 0      # milisegundos
+
+    @classmethod
+    def of(cls, data: bytes, **kw) -> "Item":
+        return cls(lambda: io.BytesIO(data), len(data), **kw)
+
+    def manifest(self) -> dict:
+        if self.kind:
+            return {"k": self.kind, "s": self.size}
+        d = {"n": self.name, "s": self.size}
+        if self.type:
+            d["t"] = self.type
+        if self.mtime:
+            d["m"] = self.mtime
+        return d
+
+
+def padded_size(n: int) -> int:
+    """Padmé: oculta el tamaño exacto; crece como mucho un 12 % (menos de un 3 % en ficheros grandes)."""
+    if n <= MIN_CONTENT:
+        return MIN_CONTENT
+    e = n.bit_length() - 1
+    grain = 1 << (e - e.bit_length())
+    return -(-n // grain) * grain
+
+
 Progress = Optional[Callable[[int, int], None]]
 
 
-def encrypt_stream(src: BinaryIO, size: int, dst: BinaryIO, password: str, meta: dict,
-                   kf_digest: Optional[bytes] = None, profile: str = "standard",
-                   chunk_log2: int = 20, progress: Progress = None,
-                   _salt: Optional[bytes] = None, _prefix: Optional[bytes] = None) -> None:
-    prof = PROFILES[profile]
-    salt = _salt or os.urandom(16)
-    prefix = _prefix or os.urandom(7)
-    flags = FLAG_KEYFILE if kf_digest is not None else 0
-    h = build_header(prof["kdf"], prof["p1"], prof["p2"], prof["p3"], flags, chunk_log2, salt, prefix)
-    ikm = run_kdf(prof["kdf"], prof["p1"], prof["p2"], prof["p3"], norm_password(password), salt)
-    k_enc, k_commit = subkeys(ikm, salt, kf_digest)
-    h[40:72] = hmac.new(k_commit, bytes(h[0:40]), hashlib.sha256).digest()
-    aad = bytes(h)
-    g = AESGCM(k_enc)
-    dst.write(aad)
+def create(out: BinaryIO, items: list[Item], locks: list[Lock], suite: int = SUITE_AES, created: int = 0,
+           chunk_log2: int = CHUNK_LOG2, progress: Progress = None, rnd: Callable[[int], bytes] = os.urandom) -> bytes:
+    """Escribe un fichero v3 completo en `out`. Devuelve la clave interna, para poder comprobarlo después."""
+    file_id, file_key, chunk = rnd(16), rnd(32), 1 << chunk_log2
+    preamble = MAGIC + bytes([3, suite, chunk_log2, 0]) + file_id
+    manifest = json.dumps({"c": created, "e": [i.manifest() for i in items]}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(manifest) > MAX_MANIFEST:
+        raise CipherError("MANIFEST", "Son demasiados ficheros para un solo .enc.")
+    real = 4 + len(manifest) + sum(i.size for i in items)
+    total = padded_size(real)
 
-    meta = dict(meta)
-    meta["s"] = size
-    mct = g.encrypt(nonce(prefix, 0, NONCE_META),
-                    json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode(), aad)
-    dst.write(struct.pack("<I", len(mct)) + mct)
+    out.write(build_header(preamble, file_key, locks, rnd))
+    cipher = Suite(suite, hkdf(file_key, file_id, label("payload", suite), key_len(suite)))
 
-    cs = 1 << chunk_log2
-    n = max(1, -(-size // cs))
-    done = 0
-    for i in range(n):
-        want = min(cs, size - done)
-        pt = _read_exact(src, want)
-        dst.write(g.encrypt(nonce(prefix, i + 1, NONCE_LAST if i == n - 1 else 0), pt, aad))
-        done += len(pt)
-        if progress:
-            progress(done, size)
+    def stream() -> Iterator[bytes]:
+        yield struct.pack("<I", len(manifest)) + manifest
+        for it in items:
+            left = it.size
+            with it.open() as f:
+                while left:
+                    d = f.read(min(chunk, left))
+                    if not d:
+                        raise CipherError("READ", f"«{it.name}» ha cambiado mientras se cifraba.")
+                    left -= len(d)
+                    yield d
+        left = total - real
+        while left:
+            n = min(chunk, left)
+            left -= n
+            yield bytes(n)
+
+    n, i, buf, done = -(-total // chunk), 0, bytearray(), 0
+    for piece in stream():
+        buf += piece
+        while len(buf) >= chunk or (done + len(buf) == total and buf):
+            block = bytes(buf[:chunk])
+            del buf[:chunk]
+            out.write(cipher.seal(nonce(i, i == n - 1), preamble, block))
+            i, done = i + 1, done + len(block)
+            if progress:
+                progress(done, total)
+    assert i == n and done == total
+    return file_key
 
 
-def decrypt_stream(src: BinaryIO, size: int, dst: BinaryIO, password: str,
-                   kf_digest: Optional[bytes] = None, progress: Progress = None) -> dict:
-    head = src.read(min(size, V2_HEADER_LEN))
-    h = parse_header(head)
-    if h.version == 1:
-        rest = src.read()
-        meta = _decrypt_v1(head + rest, password)
-        dst.write(meta.pop("_data"))
-        return meta
-    if h.flags & FLAG_KEYFILE and kf_digest is None:
-        raise CipherError("KEYFILE_REQUIRED", "Este blob se cifró con fichero llave: indícalo con --keyfile.")
-    ikm = run_kdf(h.kdf, h.p1, h.p2, h.p3, norm_password(password), h.salt)
-    k_enc, k_commit = subkeys(ikm, h.salt, kf_digest if h.flags & FLAG_KEYFILE else None)
-    expect = hmac.new(k_commit, h.raw[0:40], hashlib.sha256).digest()
-    if not hmac.compare_digest(expect, h.commit):
-        raise CipherError("BAD_KEY", "Clave o fichero llave incorrectos (o cabecera manipulada).")
-    g = AESGCM(k_enc)
-    aad = h.raw
+# --------------------------------------------------------------------------- #
+# Abrir
+# --------------------------------------------------------------------------- #
+@dataclass
+class Entry:
+    kind: str
+    name: str
+    size: int
+    type: str = ""
+    mtime: int = 0
+    at: int = 0
 
-    if size < V2_HEADER_LEN + 4:
-        raise CipherError("CORRUPT", "Blob truncado.")
-    mlen = struct.unpack("<I", _read_exact(src, 4))[0]
-    if not TAG < mlen <= MAX_META + TAG or V2_HEADER_LEN + 4 + mlen > size:
-        raise CipherError("CORRUPT", "Bloque de metadatos inválido.")
-    try:
-        meta = json.loads(g.decrypt(nonce(h.prefix, 0, NONCE_META), _read_exact(src, mlen), aad))
-    except (InvalidTag, ValueError) as e:
-        raise CipherError("CORRUPT", "Metadatos alterados o corruptos.") from e
 
-    body = size - V2_HEADER_LEN - 4 - mlen
-    cs = h.chunk_size + TAG
-    if body < TAG:
-        raise CipherError("CORRUPT", "Blob truncado (falta el bloque final).")
-    n = -(-body // cs)
-    done_ct, done_pt = 0, 0
-    for i in range(n):
-        ln = min(cs, body - done_ct)
-        if ln < TAG:
-            raise CipherError("CORRUPT", "Bloque final truncado.")
+class Container:
+    """Un fichero cifrado ya abierto: sabe qué contiene y va descifrando lo que se le pide."""
+
+    def __init__(self, f: BinaryIO, password: Optional[str] = None, keyfile: Optional[bytes] = None,
+                 mailbox: Optional[bytes] = None, legacy_text: bool = False, masters: Optional[dict] = None,
+                 file_key: Optional[bytes] = None) -> None:
+        self.f = f
+        self.size = f.seek(0, os.SEEK_END)
+        self.h = h = parse_header(self._read(0, min(self.size, 65600)))
+        self.entries: list[Entry] = []
+        self.created = 0
+        self.file_key = file_key
+        cache = masters if masters is not None else {}
+        got: dict[Kdf, bytes] = {}
+        if password is not None:
+            for k in h.kdfs:
+                if (k, h.version) not in cache:
+                    cache[(k, h.version)] = k.stretch(password, h.version)
+                got[k] = cache[(k, h.version)]
+        {1: self._open_v1, 2: self._open_v2, 3: self._open_v3}[h.version](got, keyfile, mailbox, legacy_text)
+
+    def _read(self, offset: int, n: int) -> bytes:
+        self.f.seek(offset)
+        return self.f.read(n)
+
+    # ---- v3
+    def _open_v3(self, got, keyfile, mailbox, _legacy) -> None:
+        h = self.h
+        self.preamble = h.raw[:PREAMBLE]
+        self.file_key = self.file_key or self._unlock(got, keyfile, mailbox)
+        if not hmac.compare_digest(hmac256(hkdf(self.file_key, h.id, label("header")), h.raw), h.mac):
+            raise CipherError("DAMAGED", "la cabecera no coincide con su firma")
+        self.cipher = Suite(h.suite, hkdf(self.file_key, h.id, label("payload", h.suite), key_len(h.suite)))
+        self.over = overhead(h.suite)
+        body, self.step = self.size - h.length, h.chunk + self.over
+        self.n = -(-body // self.step)
+        self.last = body - (self.n - 1) * self.step
+        if self.n < 1 or self.last <= self.over:
+            raise CipherError("TRUNCATED")
+        self.total = body - self.n * self.over
+        self._cache: tuple[int, bytes] = (-1, b"")
+        self._block(self.n - 1)  # si el último bloque está en su sitio, el fichero está entero
+        mlen = struct.unpack("<I", b"".join(self._range(0, 4)))[0]
+        if mlen > MAX_MANIFEST or 4 + mlen > self.total:
+            raise CipherError("DAMAGED")
         try:
-            pt = g.decrypt(nonce(h.prefix, i + 1, NONCE_LAST if i == n - 1 else 0),
-                           _read_exact(src, ln), aad)
+            m = json.loads(b"".join(self._range(4, mlen)).decode("utf-8"))
+            at = 4 + mlen
+            for e in m["e"]:
+                kind, name, size = e.get("k", ""), e.get("n", ""), e["s"]
+                if not isinstance(size, int) or size < 0 or not isinstance(name, str) or (not kind and "n" not in e):
+                    raise ValueError("entrada")
+                self.entries.append(Entry(kind, name, size, str(e.get("t") or ""), int(e.get("m") or 0), at))
+                at += size
+            self.created = int(m.get("c") or 0)
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise CipherError("DAMAGED", "índice ilegible") from e
+        if padded_size(at) != self.total:
+            raise CipherError("DAMAGED", "el tamaño no cuadra con el índice")
+        self.real = at
+
+    def _unlock(self, got, keyfile, mailbox) -> bytes:
+        tried = missing = used_kf = False
+        for s in self.h.slots:
+            if s.type == SLOT_PASSWORD:
+                if s.kdf not in got:
+                    continue
+                tried = True
+                if s.keyfile and not keyfile:
+                    missing = True
+                    continue
+                used_kf = used_kf or s.keyfile
+                secret = got[s.kdf] + (keyfile if s.keyfile else b"")
+            elif mailbox:
+                tried = True
+                secret = XWing.decapsulate(s.ct, mailbox)
+            else:
+                continue
+            try:
+                return _slot_cipher(self.h.suite, s, secret, self.h.id).open(NONCE0, self.h.raw[:PREAMBLE], s.wrapped)
+            except InvalidTag:
+                continue
+        if missing:
+            raise CipherError("KEYFILE_REQUIRED")
+        if mailbox and not got:
+            raise CipherError("BAD_MAILBOX")
+        if not tried:
+            raise CipherError("MAILBOX_REQUIRED" if any(s.type == SLOT_MAILBOX for s in self.h.slots) else "BAD_KEY")
+        raise CipherError("BAD_KEY_OR_KEYFILE" if used_kf else "BAD_KEY")
+
+    def _block(self, i: int) -> bytes:
+        if self._cache[0] != i:
+            last = i == self.n - 1
+            sealed = self._read(self.h.length + i * self.step, self.last if last else self.step)
+            try:
+                self._cache = (i, self.cipher.open(nonce(i, last), self.preamble, sealed))
+            except InvalidTag as e:
+                raise CipherError("TRUNCATED" if last else "DAMAGED", f"bloque {i + 1} de {self.n}") from e
+        return self._cache[1]
+
+    def _range(self, offset: int, length: int) -> Iterator[bytes]:
+        end = offset + length
+        while offset < end:
+            i, o = divmod(offset, self.h.chunk)
+            piece = self._block(i)[o:o + end - offset]
+            if not piece:
+                raise CipherError("DAMAGED")
+            yield piece
+            offset += len(piece)
+
+    # ---- v2
+    def _open_v2(self, got, keyfile, _mailbox, _legacy) -> None:
+        h = self.h
+        if h.keyfile and not keyfile:
+            raise CipherError("KEYFILE_REQUIRED")
+        if h.kdfs[0] not in got:
+            raise CipherError("BAD_KEY")
+        master, salt = got[h.kdfs[0]], keyfile if h.keyfile else h.kdfs[0].salt
+        if not hmac.compare_digest(hmac256(hkdf(master, salt, b"CIPHER-v2/commit"), h.raw[:40]), h.mac):
+            raise CipherError("BAD_KEY_OR_KEYFILE" if h.keyfile else "BAD_KEY")
+        self.gcm = AESGCM(hkdf(master, salt, b"CIPHER-v2/enc"))
+        mlen = struct.unpack("<I", self._read(72, 4))[0] if self.size >= 76 else 0
+        if not TAG < mlen <= 65552 or 76 + mlen + TAG > self.size:
+            raise CipherError("TRUNCATED")
+        try:
+            m = json.loads(self.gcm.decrypt(self._n2(0, 2), self._read(76, mlen), h.raw))
+        except (InvalidTag, ValueError) as e:
+            raise CipherError("DAMAGED") from e
+        self.start = 76 + mlen
+        body = self.size - self.start
+        self.n = -(-body // (h.chunk + TAG))
+        size = body - self.n * TAG
+        if m.get("s", size) != size:
+            raise CipherError("TRUNCATED")
+        text = m.get("t") == "text"
+        self.entries = [Entry("note" if text else "", "" if text else str(m.get("n") or "descifrado"), size, m.get("m") or "", m.get("d") or 0)]
+
+    def _n2(self, i: int, flag: int) -> bytes:
+        return self.h.iv + struct.pack(">I", i) + bytes([flag])
+
+    def _stream_v2(self) -> Iterator[bytes]:
+        step = self.h.chunk + TAG
+        for i in range(self.n):
+            last = i == self.n - 1
+            try:
+                yield self.gcm.decrypt(self._n2(i + 1, 1 if last else 0), self._read(self.start + i * step, step), self.h.raw)
+            except InvalidTag as e:
+                raise CipherError("TRUNCATED" if last else "DAMAGED", f"bloque {i + 1} de {self.n}") from e
+
+    # ---- v1
+    def _open_v1(self, got, _keyfile, _mailbox, legacy_text) -> None:
+        if self.h.kdfs[0] not in got:
+            raise CipherError("BAD_KEY")
+        if self.size < 37 + TAG:
+            raise CipherError("TRUNCATED")
+        try:
+            self.plain = AESGCM(got[self.h.kdfs[0]]).decrypt(self.h.iv, self._read(37, self.size - 37), None)
         except InvalidTag as e:
-            raise CipherError("CORRUPT", f"Bloque {i + 1}/{n} alterado, reordenado o truncado.") from e
-        dst.write(pt)
-        done_ct += ln
-        done_pt += len(pt)
-        if progress:
-            progress(done_ct, body)
-    if "s" in meta and meta["s"] != done_pt:
-        raise CipherError("CORRUPT", "El tamaño descifrado no coincide con los metadatos.")
-    meta["version"] = 2
-    meta["header"] = h
-    return meta
+            raise CipherError("BAD_KEY") from e
+        e = Entry("note", "", len(self.plain))
+        if not legacy_text and len(self.plain) >= 2:
+            n = struct.unpack_from("<H", self.plain)[0]
+            if 0 < n <= len(self.plain) - 2:
+                try:
+                    e = Entry("", self.plain[2:2 + n].decode("utf-8"), len(self.plain) - 2 - n)
+                    self.plain = self.plain[2 + n:]
+                except UnicodeDecodeError:
+                    pass
+        self.entries = [e]
+
+    # ---- común
+    def read(self, e: Entry) -> Iterator[bytes]:
+        if self.h.version == 3:
+            return self._range(e.at, e.size)
+        return self._stream_v2() if self.h.version == 2 else iter([self.plain])
+
+    def data(self, e: Entry) -> bytes:
+        return b"".join(self.read(e))
+
+    def verify(self, progress: Progress = None) -> None:
+        """Descifra todo sin guardar nada: comprueba que está entero y sin tocar."""
+        if self.h.version != 3:
+            for _ in self.read(self.entries[0]):
+                pass
+            return
+        for i in range(self.n):
+            b = self._block(i)
+            if any(b[max(0, self.real - i * self.h.chunk):]):
+                raise CipherError("DAMAGED", "relleno")
+            if progress:
+                progress(i + 1, self.n)
+
+    def rekey(self, locks: list[Lock]) -> bytes:
+        """Cabecera nueva con otras formas de abrirlo. Sustituye a los primeros h.length bytes."""
+        if self.h.version != 3:
+            raise CipherError("OLD", "Solo se puede cambiar la clave sin recifrar en el formato v3. Ábrelo y vuelve a cifrarlo.")
+        return build_header(self.preamble, self.file_key, locks)
 
 
-def _decrypt_v1(blob: bytes, password: str) -> dict:
-    h = parse_header(blob)
-    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), h.salt, h.p1, 32)
+# --------------------------------------------------------------------------- #
+# Mensajes de texto
+# --------------------------------------------------------------------------- #
+ARMOR = ("-----BEGIN CIPHER MESSAGE-----", "-----END CIPHER MESSAGE-----")
+
+
+def armor(b: bytes) -> str:
+    s = base64.b64encode(b).decode()
+    return "\n".join([ARMOR[0], *(s[i:i + 64] for i in range(0, len(s), 64)), ARMOR[1]])
+
+
+def from_base64(text: str) -> Optional[bytes]:
+    s = re.sub(r"\s+", "", text).replace("-", "+").replace("_", "/").rstrip("=")
     try:
-        pt = AESGCM(key).decrypt(h.iv, blob[V1_HEADER_LEN:], None)
-    except InvalidTag as e:
-        raise CipherError("BAD_KEY", "Descifrado v1 fallido: clave incorrecta o datos alterados.") from e
-    return {"version": 1, "header": h, "_data": pt}
+        return base64.b64decode(s + "=" * (-len(s) % 4), validate=True)
+    except ValueError:
+        return None
 
 
-def _read_exact(f: BinaryIO, n: int) -> bytes:
-    buf = f.read(n)
-    if len(buf) != n:
-        raise CipherError("CORRUPT", "Fin de fichero inesperado.")
-    return buf
-
-
-# --------------------------------------------------------------------------- #
-# Utilidades de texto (armadura) y nombres
-# --------------------------------------------------------------------------- #
-ARMOR_BEGIN = "-----BEGIN CIPHER MESSAGE-----"
-ARMOR_END = "-----END CIPHER MESSAGE-----"
-
-
-def armor(data: bytes) -> str:
-    b = base64.b64encode(data).decode()
-    return "\n".join([ARMOR_BEGIN] + [b[i:i + 64] for i in range(0, len(b), 64)] + [ARMOR_END])
-
-
-def dearmor(s: str) -> bytes:
-    s = re.sub(r"-----[A-Z ]+-----", "", s)
-    s = re.sub(r"\s+", "", s)
-    try:
-        return base64.b64decode(s, validate=True)
-    except ValueError as e:
-        raise CipherError("NOT_CIPHER", "El texto no es Base64 válido.") from e
-
-
-def safe_name(name: str) -> str:
-    """Nombre de fichero seguro: sin rutas, sin caracteres de control."""
-    name = name.replace("\\", "/").split("/")[-1]
-    name = re.sub(r'[\x00-\x1f\x7f<>:"|?*]', "_", name).strip(" .")
-    return name[:200] or "descifrado.bin"
-
-
-def unpack_v1_file(pt: bytes) -> tuple[str, bytes]:
-    if len(pt) < 2:
-        raise CipherError("CORRUPT", "Payload v1 corrupto.")
-    n = struct.unpack_from("<H", pt, 0)[0]
-    if len(pt) < 2 + n:
-        raise CipherError("CORRUPT", "Payload v1 corrupto.")
-    return pt[2:2 + n].decode("utf-8", "replace"), pt[2 + n:]
+def find_message(text: str) -> Optional[bytes]:
+    """El primer mensaje cifrado que haya en un texto: con BEGIN/END, en un enlace o en Base64 a secas."""
+    a = text.find(ARMOR[0])
+    if a >= 0:
+        z = text.find(ARMOR[1], a)
+        inner = text[a + len(ARMOR[0]): z if z >= 0 else None]
+        b = from_base64(re.sub(r"^[>\s|]+", "", inner, flags=re.M))
+    else:
+        m = re.search(r"#m=([A-Za-z0-9_-]+)", text)
+        b = from_base64(m.group(1) if m else text.strip())
+    return b if b and b[:4] == MAGIC else None
 
 
 # --------------------------------------------------------------------------- #
-# CLI
+# Nombres de fichero seguros
 # --------------------------------------------------------------------------- #
-def _get_password(args, confirm: bool) -> str:
-    if getattr(args, "password_file", None):
-        with open(args.password_file, encoding="utf-8") as f:
+_HIDDEN = re.compile("[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)", re.I)
+
+
+def safe_part(part: str) -> str:
+    """Un nombre recibido no puede salirse de la carpeta, ni disfrazar su extensión con caracteres invisibles."""
+    part = re.sub(r'[<>:"|?*\\/]', "_", _HIDDEN.sub("", part)).strip(" .")
+    if _RESERVED.match(part):
+        part = "_" + part
+    return part[:200] or "sin nombre"
+
+
+def safe_path(name: str) -> str:
+    parts = [safe_part(p) for p in name.replace("\\", "/").split("/") if p not in ("", ".", "..")]
+    return os.path.join(*parts) if parts else "sin nombre"
+
+
+# --------------------------------------------------------------------------- #
+# Órdenes
+# --------------------------------------------------------------------------- #
+def ask_password(args, confirm: bool = False, prompt: str = "Clave: ", env: str = "CIPHER_PASSWORD") -> str:
+    path = getattr(args, "password_file", None) if env == "CIPHER_PASSWORD" else getattr(args, "new_password_file", None)
+    if path:
+        with open(path, encoding="utf-8") as f:
             return f.read().rstrip("\r\n")
-    env = os.environ.get("CIPHER_PASSWORD")
-    if env is not None:
-        return env
-    pw = getpass.getpass("Clave: ")
-    if confirm:
-        if getpass.getpass("Repite la clave: ") != pw:
-            raise CipherError("MISMATCH", "Las claves no coinciden.")
+    if env in os.environ:
+        return os.environ[env]
+    pw = getpass.getpass(prompt)
     if not pw:
         raise CipherError("EMPTY", "La clave no puede estar vacía.")
+    if confirm and getpass.getpass("Repite la clave: ") != pw:
+        raise CipherError("MISMATCH", "Las dos claves no coinciden.")
     return pw
 
 
-def _bar(prefix: str) -> Callable[[int, int], None]:
+def bar(text: str) -> Progress:
     t0 = time.monotonic()
 
-    def cb(done: int, total: int) -> None:
-        if not sys.stderr.isatty():
-            return
-        pct = 100 if total == 0 else done * 100 // total
-        mbps = done / max(time.monotonic() - t0, 1e-6) / 1e6
-        sys.stderr.write(f"\r{prefix} {pct:3d}%  {mbps:6.1f} MB/s")
-        if done >= total:
-            sys.stderr.write("\n")
-        sys.stderr.flush()
-    return cb
+    def show(done: int, total: int) -> None:
+        if sys.stderr.isatty():
+            speed = done / max(time.monotonic() - t0, 1e-6) / 1e6
+            sys.stderr.write(f"\r{text[:40]:40s} {done * 100 // max(total, 1):3d} %  {speed:6.0f} MB/s" + ("\n" if done >= total else ""))
+            sys.stderr.flush()
+    return show
 
 
-def _atomic_writer(final_path: str):
-    d = os.path.dirname(os.path.abspath(final_path)) or "."
-    fd, tmp = tempfile.mkstemp(prefix=".cipher-", dir=d)
-    return os.fdopen(fd, "wb"), tmp
+class atomic:
+    """Escribe en un temporal de la misma carpeta y lo pone en su sitio solo si todo ha ido bien."""
+
+    def __init__(self, path: str, force: bool = False) -> None:
+        self.path = path
+        if os.path.exists(path) and not force:
+            raise CipherError("EXISTS", f"Ya existe {path}. Usa --force para sustituirlo.")
+
+    def __enter__(self) -> BinaryIO:
+        folder = os.path.dirname(os.path.abspath(self.path))
+        os.makedirs(folder, exist_ok=True)
+        fd, self.tmp = tempfile.mkstemp(prefix=".cipher-", dir=folder)
+        self.f = os.fdopen(fd, "w+b")
+        return self.f
+
+    def __exit__(self, kind, *_) -> None:
+        self.f.close()
+        if kind:
+            os.unlink(self.tmp)
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            os.chmod(self.tmp, 0o666 & ~umask)
+            os.replace(self.tmp, self.path)
 
 
-def cmd_encrypt(args) -> None:
-    pw = _get_password(args, confirm=True)
-    kf = keyfile_digest(args.keyfile)
-    for path in args.files:
-        st = os.stat(path)
-        out = args.output if (args.output and len(args.files) == 1) else path + ".enc"
-        meta = {"t": "file", "n": os.path.basename(path), "d": int(st.st_mtime * 1000)}
-        f, tmp = _atomic_writer(out)
-        try:
-            with open(path, "rb") as src, f:
-                encrypt_stream(src, st.st_size, f, pw, meta, kf, args.profile, progress=_bar(os.path.basename(path)))
-            os.replace(tmp, out)
-        except BaseException:
-            os.unlink(tmp)
-            raise
-        print(out)
+def file_item(path: str, name: str) -> Item:
+    st = os.stat(path)
+    return Item(lambda: open(path, "rb"), st.st_size, name, type=mimetypes.guess_type(path)[0] or "", mtime=int(st.st_mtime * 1000))
 
 
-def cmd_decrypt(args) -> None:
-    pw = _get_password(args, confirm=False)
-    kf = keyfile_digest(args.keyfile)
-    for path in args.files:
-        size = os.path.getsize(path)
-        d = os.path.dirname(os.path.abspath(path))
-        f, tmp = _atomic_writer(os.path.join(d, "x"))
-        try:
-            with open(path, "rb") as src, f:
-                meta = decrypt_stream(src, size, f, pw, kf, progress=_bar(os.path.basename(path)))
-            if meta["version"] == 1:
-                with open(tmp, "rb") as r:
-                    name, content = unpack_v1_file(r.read())
-                with open(tmp, "wb") as w:
-                    w.write(content)
-            else:
-                name = meta.get("n") or (os.path.basename(path)[:-4] if path.endswith(".enc") else "descifrado.txt")
-            out = args.output if (args.output and len(args.files) == 1) else os.path.join(d, safe_name(name))
-            if os.path.exists(out) and not args.force:
-                raise CipherError("EXISTS", f"{out} ya existe (usa --force para sobrescribir).")
-            os.replace(tmp, out)
-            if meta.get("d"):
-                try:
-                    os.utime(out, (time.time(), meta["d"] / 1000))
-                except OSError:
-                    pass
-        except BaseException:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-            raise
-        print(out)
+def collect(path: str) -> list[Item]:
+    """Un fichero, o una carpeta con todo lo que tenga dentro (sin seguir enlaces)."""
+    base = os.path.basename(os.path.normpath(path))
+    if not os.path.isdir(path):
+        return [file_item(path, base)]
+    out = []
+    for folder, dirs, files in os.walk(path):
+        dirs.sort()
+        for n in sorted(files):
+            p = os.path.join(folder, n)
+            if stat.S_ISREG(os.lstat(p).st_mode):
+                rel = os.path.relpath(p, path).replace(os.sep, "/")
+                out.append(file_item(p, f"{base}/{rel}"))
+    if not out:
+        raise CipherError("EMPTY", f"La carpeta {path} no tiene ficheros.")
+    return out
 
 
-def cmd_text_encrypt(args) -> None:
-    import io
-    data = sys.stdin.buffer.read() if args.text is None else args.text.encode()
-    pw = _get_password(args, confirm=True)
-    out = io.BytesIO()
-    encrypt_stream(io.BytesIO(data), len(data), out, pw, {"t": "text"}, keyfile_digest(args.keyfile), args.profile)
-    print(armor(out.getvalue()))
+def make_locks(args, password: Optional[str], keyfile: Optional[bytes], recovery: bool, mailboxes: list[str], params) -> tuple[list[Lock], str]:
+    locks, code = [], ""
+    if password is not None:
+        kdf = Kdf(*params, os.urandom(16))
+        locks.append(Lock(kdf.stretch(password), kdf, keyfile))
+        if recovery:
+            code = new_recovery_code()
+            locks.append(Lock(kdf.stretch(code), kdf, recovery=True))
+    for m in mailboxes:
+        if os.path.exists(m):
+            with open(m, encoding="utf-8") as f:
+                m = f.read()
+        public, name = read_mailbox_card(m)
+        sys.stderr.write(f"Para el buzón de {name or 'alguien sin nombre'}\n")
+        locks.append(Lock(mailbox=public))
+    return locks, code
 
 
-def cmd_text_decrypt(args) -> None:
-    import io
-    blob = dearmor(sys.stdin.read())
-    pw = _get_password(args, confirm=False)
-    out = io.BytesIO()
-    meta = decrypt_stream(io.BytesIO(blob), len(blob), out, pw, keyfile_digest(args.keyfile))
-    sys.stdout.write(out.getvalue().decode("utf-8"))
+def show_code(code: str) -> None:
+    if code:
+        sys.stderr.write(f"\nCódigo de recuperación (apúntalo, no se volverá a mostrar):\n\n    {code}\n\n")
 
 
-def cmd_inspect(args) -> None:
-    for path in args.files:
+def cmd_encrypt(a) -> None:
+    to = a.to or []
+    password = None if to and not a.also_password else ask_password(a, confirm=True)
+    suite, params = LEVELS[a.level]
+    if a.profile:
+        params = {"standard": params, "max": LEVELS["maximo"][1], "compat": (KDF_PBKDF2, 600000, 0, 0)}[a.profile]
+    locks, code = make_locks(a, password, keyfile_digest(a.keyfile), a.recovery, to, params)
+    now = int(time.time() * 1000)
+    if a.output:
+        jobs = [(a.output, [i for p in a.paths for i in collect(p)])]
+    else:
+        jobs = [(os.path.normpath(p) + ".enc", collect(p)) for p in a.paths]
+    for target, items in jobs:
+        with atomic(target, a.force) as f:
+            file_key = create(f, items, locks, suite, now, progress=bar(os.path.basename(target)))
+            if not a.no_verify:
+                check(f, file_key, locks)
+        print(target)
+    show_code(code)
+
+
+def check(f: BinaryIO, file_key: bytes, locks: list[Lock]) -> None:
+    """Vuelve a abrir lo recién escrito: cada clave tiene que llevar al contenido y cada bloque ser auténtico."""
+    f.flush()
+    Container(f, file_key=file_key).verify()
+    f.seek(0)
+    h = parse_header(f.read(65600))
+    for lk, slot in zip(locks, h.slots):
+        if lk.kdf:
+            c = _slot_cipher(h.suite, slot, lk.master + (lk.keyfile or b""), h.id)
+            if c.open(NONCE0, h.raw[:PREAMBLE], slot.wrapped) != file_key:
+                raise CipherError("CHECK", "La comprobación final ha fallado: no se ha guardado nada.")
+
+
+def load_mailbox(path: str, args) -> bytes:
+    with open(path, "rb") as f:
+        head = f.read()
+    pw = os.environ.get("CIPHER_MAILBOX_PASSWORD") or ask_password(args, prompt="Clave del buzón: ")
+    c = Container(io.BytesIO(head), pw)
+    for e in c.entries:
+        if e.kind == "mailbox":
+            return c.data(e)[:32]
+    raise CipherError("MAILBOX", f"{path} no es el fichero de un buzón.")
+
+
+class Opener:
+    """Pide las claves una sola vez aunque se abran muchos ficheros."""
+
+    def __init__(self, args) -> None:
+        self.args, self.pw, self.box, self.masters = args, None, None, {}
+        self.keyfile = keyfile_digest(getattr(args, "keyfile", None))
+
+    def __call__(self, f: BinaryIO, legacy_text: bool = False) -> Container:
+        h = parse_header(f.read(65600))
+        if getattr(self.args, "mailbox", None) and any(s.type == SLOT_MAILBOX for s in h.slots):
+            self.box = self.box or load_mailbox(self.args.mailbox, self.args)
+            return Container(f, mailbox=self.box)
+        if h.version == 3 and not h.kdfs:
+            raise CipherError("MAILBOX_REQUIRED")
+        if self.pw is None:
+            self.pw = ask_password(self.args)
+        return Container(f, self.pw, self.keyfile, legacy_text=legacy_text, masters=self.masters)
+
+
+def cmd_decrypt(a) -> None:
+    opener = Opener(a)
+    for path in a.paths:
         with open(path, "rb") as f:
-            head = f.read(V2_HEADER_LEN)
-        try:
-            print(f"{path}: {parse_header(head).describe()}")
-        except CipherError as e:
-            print(f"{path}: {e}")
+            c = opener(f)
+            folder = a.output or os.path.dirname(os.path.abspath(path))
+            single = a.output and len(a.paths) == 1 and len(c.entries) == 1 and not os.path.isdir(a.output) and not a.output.endswith(("/", os.sep))
+            for e in c.entries:
+                if e.kind not in ("", "note"):
+                    sys.stderr.write(f"{path} es la llave de un buzón: se usa con --mailbox, no hace falta sacarla.\n")
+                    continue
+                name = e.name or re.sub(r"(\.txt)?\.enc$", "", os.path.basename(path), flags=re.I) + ".txt"
+                target = a.output if single else os.path.join(folder, safe_path(name))
+                with atomic(target, a.force) as out:
+                    done, show = 0, bar(os.path.basename(target))
+                    for d in c.read(e):
+                        out.write(d)
+                        done += len(d)
+                        show(done, e.size)
+                if e.mtime:
+                    try:
+                        os.utime(target, (time.time(), e.mtime / 1000))
+                    except (OSError, OverflowError, ValueError):
+                        pass
+                print(target)
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="cipher", description="CIPHER v2 — AES-256-GCM + Argon2id")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+def human(n: int) -> str:
+    for u in ("B", "KB", "MB", "GB"):
+        if n < 1024 or u == "GB":
+            return f"{n:.0f} {u}" if u == "B" else f"{n:.1f} {u}".replace(".", ",")
+        n /= 1024
+    return ""
 
-    def common(p, enc: bool):
-        p.add_argument("--keyfile", help="fichero llave (segundo factor)")
+
+def cmd_list(a) -> None:
+    opener = Opener(a)
+    for path in a.paths:
+        with open(path, "rb") as f:
+            c = opener(f)
+            when = time.strftime(", cifrado el %d/%m/%Y a las %H:%M", time.localtime(c.created / 1000)) if c.created else ""
+            print(f"{path}: sello {c.h.seal}{when}")
+            for e in c.entries:
+                print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', e.name) or '(texto)'}")
+
+
+def cmd_verify(a) -> None:
+    opener = Opener(a)
+    for path in a.paths:
+        with open(path, "rb") as f:
+            opener(f).verify(bar(os.path.basename(path)))
+            print(f"{path}: entero y sin cambios")
+
+
+def cmd_rekey(a) -> None:
+    opener = Opener(a)
+    new = None
+    for path in a.paths:
+        with open(path, "rb") as f:
+            c = opener(f)
+            if c.h.version != 3:
+                raise CipherError("OLD", f"{path} usa el formato v{c.h.version}. Ábrelo con decrypt y vuelve a cifrarlo.")
+            if new is None:
+                pw = ask_password(a, confirm=True, prompt="Clave nueva: ", env="CIPHER_NEW_PASSWORD")
+                new = make_locks(a, pw, keyfile_digest(a.new_keyfile), a.recovery, [], LEVELS[a.level][1])
+            header = c.rekey(new[0])
+            with atomic(path, force=True) as out:
+                out.write(header)
+                f.seek(c.h.length)
+                for d in iter(lambda: f.read(1 << 20), b""):
+                    out.write(d)
+        print(f"{path}: clave cambiada")
+    show_code(new[1] if new else "")
+
+
+def cmd_inspect(a) -> None:
+    for path in a.paths:
+        with open(path, "rb") as f:
+            h = parse_header(f.read(65600))
+        ways = []
+        for s in h.slots:
+            if s.type == SLOT_MAILBOX:
+                ways.append("un buzón")
+            else:
+                ways.append(("el código de recuperación" if s.flags & IS_RECOVERY else "la clave") + (" y el fichero llave" if s.keyfile else ""))
+        if h.version < 3:
+            ways = ["la clave" + (" y el fichero llave" if h.keyfile else "")]
+        extra = ", AES-256-GCM y ChaCha20-Poly1305" if h.suite == SUITE_DOUBLE else ", AES-256-GCM"
+        print(f"{path}: formato v{h.version}, sello {h.seal}{extra}")
+        for k in h.kdfs:
+            print(f"  derivación: {k.describe()}")
+        print("  se abre con: " + "; o con ".join(ways))
+
+
+def cmd_text_encrypt(a) -> None:
+    data = a.text.encode() if a.text is not None else sys.stdin.buffer.read()
+    suite, params = LEVELS[a.level]
+    to = a.to or []
+    locks, code = make_locks(a, None if to else ask_password(a, confirm=True), keyfile_digest(a.keyfile), a.recovery, to, params)
+    out = io.BytesIO()
+    create(out, [Item.of(data, kind="note")], locks, suite, int(time.time() * 1000))
+    print(armor(out.getvalue()))
+    show_code(code)
+
+
+def cmd_text_decrypt(a) -> None:
+    b = find_message(sys.stdin.read())
+    if not b:
+        raise CipherError("NOT_CIPHER")
+    c = Opener(a)(io.BytesIO(b), legacy_text=True)
+    for e in c.entries:
+        if e.kind == "note":
+            sys.stdout.buffer.write(c.data(e))
+        else:
+            sys.stderr.write(f"El mensaje lleva también el fichero {safe_path(e.name)}: guárdalo en un .enc y usa decrypt.\n")
+    sys.stdout.flush()
+
+
+APP_URL = "https://rkarillo-tech.github.io/cipher/"
+
+
+def cmd_mailbox_new(a) -> None:
+    pw = ask_password(a, confirm=True)
+    seed = os.urandom(32)
+    suite, params = LEVELS[a.level]
+    locks, code = make_locks(a, pw, None, a.recovery, [], params)
+    target = a.output or f"Buzón de {safe_part(a.name)}.enc"
+    with atomic(target, a.force) as f:
+        create(f, [Item.of(seed + a.name.encode("utf-8"), kind="mailbox")], locks, suite, int(time.time() * 1000))
+    card = base64.urlsafe_b64encode(mailbox_card(XWing.public_key(seed), a.name)).decode().rstrip("=")
+    sys.stderr.write(f"Guarda bien {target}: sin él y sin su clave no podrás abrir lo que te manden.\nReparte este enlace:\n\n")
+    print(f"{APP_URL}#para={card}")
+    show_code(code)
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(prog="cipher", description="Cifra y abre ficheros y mensajes de Cipher.",
+                                 epilog="Ayuda de cada orden:  cipher.py encrypt --help")
+    ap.add_argument("--version", action="version", version=f"Cipher {VERSION} (formato v3)")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="orden")
+
+    def order(name: str, alias: str, fn, text: str, paths: bool = True) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, aliases=[alias], help=text, description=text)
+        if paths:
+            p.add_argument("paths", nargs="+", metavar="ruta")
+        p.set_defaults(fn=fn)
+        return p
+
+    def writing(p) -> None:
+        p.add_argument("--level", choices=LEVELS, default="alto", help="alto (por defecto) o maximo: dos cifrados y más memoria")
+        p.add_argument("--recovery", action="store_true", help="crear también un código de recuperación")
         p.add_argument("--password-file", help="leer la clave de un fichero")
-        if enc:
-            p.add_argument("--profile", choices=PROFILES, default="standard")
 
-    p = sub.add_parser("encrypt", help="cifrar ficheros")
-    p.add_argument("files", nargs="+"); p.add_argument("-o", "--output"); common(p, True)
-    p.set_defaults(fn=cmd_encrypt)
-    p = sub.add_parser("decrypt", help="descifrar ficheros .enc (v1 y v2)")
-    p.add_argument("files", nargs="+"); p.add_argument("-o", "--output")
-    p.add_argument("-f", "--force", action="store_true"); common(p, False)
-    p.set_defaults(fn=cmd_decrypt)
-    p = sub.add_parser("text-encrypt", help="cifrar texto (stdin o --text) a bloque armado")
-    p.add_argument("--text"); common(p, True); p.set_defaults(fn=cmd_text_encrypt)
-    p = sub.add_parser("text-decrypt", help="descifrar bloque armado desde stdin")
-    common(p, False); p.set_defaults(fn=cmd_text_decrypt)
-    p = sub.add_parser("inspect", help="mostrar parámetros de la cabecera")
-    p.add_argument("files", nargs="+"); p.set_defaults(fn=cmd_inspect)
+    def reading(p) -> None:
+        p.add_argument("--keyfile", help="fichero llave, si se cifró con uno")
+        p.add_argument("--mailbox", help="fichero de tu buzón, si se cifró para él")
+        p.add_argument("--password-file", help="leer la clave de un fichero")
 
-    args = ap.parse_args(argv)
+    p = order("encrypt", "cifrar", cmd_encrypt, "Cifrar ficheros o carpetas. Con -o, todo junto en un solo .enc.")
+    p.add_argument("-o", "--output")
+    p.add_argument("-f", "--force", action="store_true", help="sustituir si ya existe")
+    p.add_argument("--keyfile", help="exigir también este fichero para abrirlo")
+    p.add_argument("--to", action="append", metavar="ENLACE", help="cifrar para un buzón: su enlace, o un fichero que lo contenga")
+    p.add_argument("--also-password", action="store_true", help="con --to, poner también una clave tuya")
+    p.add_argument("--no-verify", action="store_true", help="no volver a abrir el resultado para comprobarlo")
+    p.add_argument("--profile", choices=("standard", "max", "compat"), help=argparse.SUPPRESS)  # de la versión anterior
+    writing(p)
+    p = order("decrypt", "abrir", cmd_decrypt, "Abrir ficheros .enc y sacar lo que llevan dentro.")
+    p.add_argument("-o", "--output", help="carpeta de destino (o nombre, si solo hay un fichero)")
+    p.add_argument("-f", "--force", action="store_true", help="sustituir si ya existe")
+    reading(p)
+    reading(order("list", "ver", cmd_list, "Enseñar qué hay dentro sin sacarlo."))
+    reading(order("verify", "comprobar", cmd_verify, "Comprobar que un .enc está entero y sin cambios."))
+    p = order("rekey", "cambiar-clave", cmd_rekey, "Cambiar la clave de un .enc sin volver a cifrarlo.")
+    reading(p)
+    p.add_argument("--level", choices=LEVELS, default="alto", help=argparse.SUPPRESS)
+    p.add_argument("--recovery", action="store_true", help="crear también un código de recuperación")
+    p.add_argument("--new-keyfile", help="fichero llave para la clave nueva")
+    p.add_argument("--new-password-file", help="leer la clave nueva de un fichero")
+    order("inspect", "info", cmd_inspect, "Ver formato y formas de abrirlo. No pide la clave.")
+    p = order("text-encrypt", "cifrar-texto", cmd_text_encrypt, "Cifrar un texto (de --text o de la entrada estándar).", paths=False)
+    p.add_argument("--text")
+    p.add_argument("--keyfile")
+    p.add_argument("--to", action="append", metavar="ENLACE", help="cifrar para un buzón")
+    writing(p)
+    reading(order("text-decrypt", "abrir-texto", cmd_text_decrypt, "Abrir un mensaje pegado en la entrada estándar.", paths=False))
+    p = order("mailbox-new", "crear-buzon", cmd_mailbox_new, "Crear un buzón para que otras personas te cifren cosas.", paths=False)
+    p.add_argument("name", metavar="nombre", help="el nombre que verán los demás")
+    p.add_argument("-o", "--output")
+    p.add_argument("-f", "--force", action="store_true")
+    writing(p)
+
+    a = ap.parse_args(argv)
     try:
-        args.fn(args)
+        a.fn(a)
         return 0
     except CipherError as e:
-        sys.stderr.write(f"error: {e}\n")
+        sys.stderr.write(f"{e}" + (f" ({e.detail})" if e.detail and e.detail != str(e) else "") + "\n")
+        return 1
+    except OSError as e:
+        sys.stderr.write(f"{e.strerror}: {e.filename}\n")
         return 1
     except KeyboardInterrupt:
-        sys.stderr.write("\ncancelado\n")
+        sys.stderr.write("\nCancelado\n")
         return 130
 
 
