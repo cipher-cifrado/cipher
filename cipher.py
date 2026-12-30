@@ -53,7 +53,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)
@@ -908,6 +908,20 @@ def load_mailbox(path: str, args) -> bytes:
     raise CipherError("MAILBOX", f"{path} no es el fichero de un buzón.")
 
 
+def sealed_in(paths: list[str]) -> list[str]:
+    """Cambia cada carpeta por los .enc que tenga dentro: así se recupera una copia entera."""
+    out = []
+    for p in paths:
+        if not os.path.isdir(p):
+            out.append(p)
+            continue
+        found = sorted(os.path.join(d, n) for d, _, names in os.walk(p) for n in names if n.lower().endswith(".enc"))
+        if not found:
+            raise CipherError("EMPTY", f"{p} no tiene ningún .enc dentro.")
+        out += found
+    return out
+
+
 class Opener:
     """Pide las claves una sola vez aunque se abran muchos ficheros."""
 
@@ -929,12 +943,17 @@ class Opener:
 
 def cmd_decrypt(a) -> None:
     opener = Opener(a)
-    for path in a.paths:
+    if any(os.path.isdir(p) for p in a.paths) and not a.output:
+        raise CipherError("OUTPUT", "Di con -o en qué carpeta dejar lo que hay dentro.")
+    paths = sealed_in(a.paths)
+    for path in paths:
         with open(path, "rb") as f:
             c = opener(f)
             folder = a.output or os.path.dirname(os.path.abspath(path))
-            single = a.output and len(a.paths) == 1 and len(c.entries) == 1 and not os.path.isdir(a.output) and not a.output.endswith(("/", os.sep))
+            single = a.output and len(paths) == 1 and not os.path.isdir(a.paths[0]) and len(c.entries) == 1 and not os.path.isdir(a.output) and not a.output.endswith(("/", os.sep))
             for e in c.entries:
+                if e.kind == "backup":  # el índice de una copia: cada fichero lleva dentro su nombre y su carpeta
+                    continue
                 if e.kind not in ("", "note"):
                     sys.stderr.write(f"{path} es la llave de un buzón: se usa con --mailbox, no hace falta sacarla.\n")
                     continue
@@ -964,18 +983,18 @@ def human(n: int) -> str:
 
 def cmd_list(a) -> None:
     opener = Opener(a)
-    for path in a.paths:
+    for path in sealed_in(a.paths):
         with open(path, "rb") as f:
             c = opener(f)
             when = time.strftime(", cifrado el %d/%m/%Y a las %H:%M", time.localtime(c.created / 1000)) if c.created else ""
             print(f"{path}: sello {c.h.seal}{when}")
             for e in c.entries:
-                print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', e.name) or '(texto)'}")
+                print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', e.name) or {'backup': '(índice de una copia)', 'mailbox': '(llave de un buzón)'}.get(e.kind, '(texto)')}")
 
 
 def cmd_verify(a) -> None:
     opener = Opener(a)
-    for path in a.paths:
+    for path in sealed_in(a.paths):
         with open(path, "rb") as f:
             opener(f).verify(bar(os.path.basename(path)))
             print(f"{path}: entero y sin cambios")

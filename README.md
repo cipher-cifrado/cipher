@@ -36,6 +36,15 @@ Nada más. Las opciones, los nombres originales y las fechas van dentro. Si te p
 
 La clave, siempre por otro camino. Si va en el mismo mensaje, no protege nada.
 
+## Copias cifradas de una carpeta
+
+En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dejar la copia, por ejemplo la que sincroniza Google Drive. Cipher deja allí cada fichero en su propio `.enc`. Cuando pulsas **Actualizar**, solo cifra lo nuevo y lo que haya cambiado.
+
+- La carpeta original se queda como está. No la pongas dentro de la que se sube a la nube, o se subiría sin cifrar.
+- Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta o abre `indice.enc` desde el móvil: dice cómo se llama cada uno.
+- Lo que borras de tu carpeta sigue en la copia hasta que pidas quitarlo.
+- Hacer copias necesita Chrome o Edge en un ordenador. Abrirlas, no.
+
 ## Qué protección da
 
 - **AES-256-GCM**, y en el nivel máximo, además, **ChaCha20-Poly1305** por encima con otra clave.
@@ -69,6 +78,7 @@ De qué no protege, y por qué cada cosa es como es: [docs/SEGURIDAD.md](docs/SE
 python3 cipher.py encrypt informe.pdf                      # informe.pdf.enc
 python3 cipher.py encrypt Fotos notas.txt -o copia.enc     # todo junto
 python3 cipher.py decrypt copia.enc -o salida
+python3 cipher.py decrypt "Copia de Fotos" -o salida      # recuperar la copia de una carpeta
 python3 cipher.py list copia.enc                           # qué hay dentro
 python3 cipher.py verify *.enc                             # ¿siguen enteros?
 python3 cipher.py rekey copia.enc                          # cambiar la clave

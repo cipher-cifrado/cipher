@@ -126,6 +126,11 @@ def terminal(*args, clave=CLAVE, entrada=None, **env) -> subprocess.CompletedPro
                           env={**os.environ, "CIPHER_PASSWORD": clave, "PYTHONIOENCODING": "utf-8", **env})
 
 
+class Mudo(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
 # ------------------------------------------------------------------------------------------- las pruebas
 def t_politica(c, d):
     """La página no puede conectarse a nada ni ejecutar código que no sea suyo"""
@@ -595,6 +600,150 @@ def t_ajustes(c, d):
       !e.textContent.trim() && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby')).map((e) => e.outerHTML.slice(0, 80))""")
     ok("todos los controles tienen nombre", not sin, sin)
     a.cierra()
+
+
+def t_indice(c, d):
+    """El índice de una copia abierto suelto, como en el móvil"""
+    copia = os.path.join(MUESTRAS, "copia")
+    a = App(c)
+    ok("abre el índice", a.pon(ficheros=[os.path.join(copia, "indice.enc")], clave=CLAVE).dale() == "Copia de Cosas")
+    lista = a.p.text_content("#v-resultado .lista")
+    enc = re.search(r"Faro ñ\.txt([0-9a-z]{16}\.enc)", lista)
+    ok("dice cómo se llama cada fichero en la copia", enc, lista)
+    a.p.set_input_files("#entrada-copia", os.path.join(copia, enc.group(1)))
+    a.titulo("Abierto")
+    ok("y abre el descargado sin pedir la clave", a.baja('#v-resultado >> text="Guardar"') == ("Faro ñ.txt", b"un faro"))
+    a.p.click("text=Volver a la lista")
+    a.titulo("Copia de Cosas")
+    a.p.set_input_files("#entrada-copia", os.path.join(MUESTRAS, "v2-vacio.enc"))
+    a.espera("() => /no es de esta copia|no es correcta/.test(document.querySelector('#voz').textContent)")
+    ok("uno ajeno se rechaza", True)
+    a.limpia()
+    ok("también se abre suelto, sin el índice", a.pon(ficheros=[os.path.join(copia, enc.group(1))], clave=CLAVE).dale() == "Abierto")
+    a.cierra()
+
+
+# Carpetas de mentira, en el almacenamiento privado del navegador: funcionan igual que las del disco y no piden permiso
+CARPETAS = """(() => {
+  const raiz = () => navigator.storage.getDirectory();
+  const carpeta = async (ruta) => { let d = await raiz(); for (const x of ruta.split('/')) d = await d.getDirectoryHandle(x, { create: true }); return d; };
+  window.elige = { origen: 'Cosas', destino: 'Nube', recuperar: 'Vuelta' };
+  window.showDirectoryPicker = (o) => carpeta(elige[o.id]);
+  window.pon = async (ruta, texto) => { const i = ruta.lastIndexOf('/'); const w = await (await (await carpeta(ruta.slice(0, i))).getFileHandle(ruta.slice(i + 1), { create: true })).createWritable(); await w.write(texto); await w.close(); };
+  window.quita = async (ruta) => { const i = ruta.lastIndexOf('/'); await (await carpeta(ruta.slice(0, i))).removeEntry(ruta.slice(i + 1)); };
+  window.mira = async (ruta) => { const o = {}; const ve = async (d, p) => { for await (const h of d.values()) if (h.kind === 'file') { const f = await h.getFile(); o[p + h.name] = [f.size, f.lastModified, f.size < 5000 ? await f.text() : '']; } else await ve(h, p + h.name + '/'); }; await ve(await carpeta(ruta), ''); return o; };
+})()"""
+
+
+def t_copias(c, d):
+    """La copia cifrada de una carpeta, de principio a fin (solo Chromium)"""
+    if c.browser.browser_type.name != "chromium":
+        a = App(c)
+        a.p.click("[data-vista=copias]")
+        ok("explica dónde se pueden hacer copias", "Chrome o Edge" in a.p.text_content("#v-copias"))
+        a.cierra()
+        return
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Mudo, directory=RAIZ))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    c.add_init_script(CARPETAS)
+    a = App(c, "http://127.0.0.1:%d/cipher.html" % srv.server_port)
+    p = a.p
+    acaba = lambda: (time.sleep(0.15), a.espera("() => !S.task && !document.querySelector('#v-copias').hidden"), p.text_content("#v-copias .entrada"))[2]
+    copia = lambda: p.evaluate("() => mira('Nube/Copia de Cosas')")
+    p.evaluate("async () => { await pon('Cosas/a.txt', 'uno'); await pon('Cosas/Viaje/Faro ñ.txt', 'un faro'); await pon('Cosas/Viaje/vacío.dat', ''); await pon('Cosas/Thumbs.db', 'x'); await pon('Cosas/foto.jpg', new Uint8Array(1500000)); await pon('Nube/otra.txt', 'ya estaba'); }")
+    p.click("[data-vista=copias]")
+    p.click("text=Hacer la copia")
+    ok("pide elegir las carpetas", "Falta elegir" in p.text_content("#v-copias [role=alert]"))
+    p.click("text=Qué proteger")
+    p.evaluate("() => { elige.destino = 'Cosas/Viaje'; }")
+    p.click("text=Dónde dejarla")
+    a.espera("() => document.querySelector('#v-copias [role=alert]').textContent.includes('dentro de la carpeta que quieres proteger')")
+    ok("no deja meter la copia en lo que se copia", True)
+    p.evaluate("() => { elige.destino = 'Nube'; }")
+    p.click("text=Dónde dejarla")
+    a.espera("() => !document.querySelector('#v-copias [role=alert]').textContent")
+    p.fill("#clave-copia", CLAVE)
+    p.fill("#clave-copia-2", CLAVE)
+    p.click("#v-copias label:has-text('código de recuperación')")
+    p.click("text=Hacer la copia")
+    ok("la primera vez lo cifra todo", acaba().startswith("4 ficheros cifrados y comprobados"), p.text_content("#v-copias"))
+    codigo = p.evaluate("() => S.copy.code")
+    antes = copia()
+    ok("un .enc por fichero y el índice, sin nombres a la vista", len(antes) == 5 and all(re.fullmatch(r"([0-9a-z]{16}|indice)\.enc", n) for n in antes), list(antes))
+    ok("no toca lo demás", "otra.txt" in p.evaluate("() => mira('Nube')"))
+    p.click("text=Actualizar la copia")
+    ok("si no hay nada nuevo, no hace nada", "No había nada nuevo" in acaba())
+    p.evaluate("async () => { await pon('Cosas/a.txt', 'uno cambiado'); await pon('Cosas/b.txt', 'dos'); await quita('Cosas/Viaje/vacío.dat'); }")
+    p.click("text=Actualizar la copia")
+    ok("después, solo lo nuevo y lo cambiado", acaba().startswith("2 ficheros cifrados y comprobados"), p.text_content("#v-copias .entrada"))
+    luego = copia()
+    ok("lo demás ni se reescribe", sum(1 for n in antes if luego[n][1] == antes[n][1]) == 3)
+    ok("lo borrado sigue en la copia y se avisa", len(luego) == 6 and "ya no está en tu carpeta" in p.text_content("#v-copias"))
+    p.click("text=Quitarlo de la copia")
+    p.click("#ventana button:has-text('Quitarlos')")
+    a.espera("() => !document.querySelector('#v-copias').textContent.includes('ya no está en tu carpeta')")
+    ok("y se quita si se pide", len(copia()) == 5)
+    p.click('[aria-label="Ver Faro ñ.txt"]')
+    a.espera("() => (document.querySelector('#visor pre') || {}).textContent === 'un faro'")
+    p.keyboard.press("Escape")
+    ok("se puede ver un fichero suelto", a.baja('[aria-label="Guardar b.txt"]') == ("b.txt", b"dos"))
+    a.limpia()
+    ok("al borrar todo no queda la clave", not p.evaluate("() => !!S.copy") and "Cosas" in p.text_content("#v-copias .lista"))
+
+    def abre(clave, boton="Abrir"):
+        p.click("[data-vista=copias]")
+        p.click(f'#v-copias .lista >> text="{boton}"')
+        p.fill("#pide-copia", clave)
+        p.keyboard.press("Enter")
+        return acaba()
+
+    abre("no es esta")
+    ok("con otra clave no se abre", "no es la clave" in p.text_content("#voz") and not p.evaluate("() => !!S.copy"))
+    ok("con el código de recuperación sí", "4 ficheros" in abre(codigo.lower()))
+    p.evaluate("async () => { await pon('Cosas/c.txt', 'tres'); }")
+    p.click("text=Actualizar la copia")
+    acaba()
+    a.limpia()
+    abre(CLAVE)
+    p.click("text=Comprobar que todo se abre")
+    acaba()
+    ok("lo añadido con el código se abre también con la clave", "todos los ficheros se abren" in p.text_content("#v-copias"))
+    # alguien cambia dos ficheros de sitio y estropea otro
+    p.evaluate("""async () => { const f = [...S.copy.copy.files.values()].map((x) => x.file); const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Nube')).getDirectoryHandle('Copia de Cosas');
+      const lee = async (n) => (await (await d.getFileHandle(n)).getFile()).arrayBuffer(); const [x, y] = [await lee(f[0]), await lee(f[1])];
+      await pon('Nube/Copia de Cosas/' + f[0], y); await pon('Nube/Copia de Cosas/' + f[1], x); await quita('Nube/Copia de Cosas/' + f[2]); }""")
+    p.click("text=Comprobar que todo se abre")
+    acaba()
+    ok("detecta los cambiados de sitio y el que falta", p.locator("#v-copias .aviso li").count() == 3, p.text_content("#v-copias"))
+    a.limpia()
+    p.evaluate("async () => { await quita('Nube/Copia de Cosas/indice.enc'); }")
+    ok("sin índice, lo rehace", "ficheros" in abre(CLAVE) and "Faltaba el índice" in p.text_content("#v-copias"), p.text_content("#voz"))
+    p.click("text=Actualizar la copia")
+    acaba()
+    p.click("text=Comprobar que todo se abre")
+    acaba()
+    ok("y al actualizar queda entera otra vez", "todos los ficheros se abren" in p.text_content("#v-copias"))
+    p.click("text=Recuperarlo todo")
+    acaba()
+    vuelta, original = p.evaluate("async () => [await mira('Vuelta'), await mira('Cosas')]")
+    original.pop("Thumbs.db")
+    ok("se recupera todo igual, con sus carpetas", {n: v[0::2] for n, v in vuelta.items()} == {n: v[0::2] for n, v in original.items()}, (list(vuelta), list(original)))
+    ok("en la lista hay una sola copia", p.evaluate("async () => (await rememberedCopies()).length") == 1)
+    a.limpia()
+    # con los nombres a la vista
+    p.evaluate("() => { elige.destino = 'Nube2'; }")
+    p.click("[data-vista=copias]")
+    p.click("text=Qué proteger")
+    p.click("text=Dónde dejarla")
+    p.fill("#clave-copia", CLAVE)
+    p.fill("#clave-copia-2", CLAVE)
+    p.click("#v-copias label:has-text('Ocultar los nombres')")
+    p.click("text=Hacer la copia")
+    acaba()
+    ok("si se quiere, con sus nombres", {"Viaje/Faro ñ.txt.enc", "foto.jpg.enc", "indice.enc"} <= set(p.evaluate("() => mira('Nube2/Copia de Cosas')")))
+    a.cierra()
+    srv.shutdown()
+    srv.server_close()
 
 
 def t_visor(c, d):

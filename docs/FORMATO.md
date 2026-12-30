@@ -10,6 +10,7 @@ Cipher escribe el formato **v3** y abre **v1**, **v2** y **v3**.
 - [Contenido](#contenido)
 - [Cómo abrirlo, paso a paso](#cómo-abrirlo-paso-a-paso)
 - [Mensajes, enlaces, sobres y buzones](#mensajes-enlaces-sobres-y-buzones)
+- [Copias de una carpeta](#copias-de-una-carpeta)
 - [Formatos anteriores](#formatos-anteriores)
 
 ## Idea general
@@ -127,7 +128,7 @@ tamaño del índice (4) ‖ índice ‖ contenido 1 ‖ contenido 2 ‖ … ‖ 
 ]}
 ```
 
-`c` es cuándo se cifró, en milisegundos desde 1970. En cada entrada, `s` es el tamaño, `n` la ruta con `/`, `t` el tipo y `m` la fecha de modificación. Las entradas con `k` no son ficheros: `note` es un texto en UTF-8 y `mailbox` es la llave de un buzón. `c`, `t` y `m` pueden faltar.
+`c` es cuándo se cifró, en milisegundos desde 1970. En cada entrada, `s` es el tamaño, `n` la ruta con `/`, `t` el tipo y `m` la fecha de modificación. Las entradas con `k` no son ficheros: `note` es un texto en UTF-8, `mailbox` es la llave de un buzón y `backup`, el índice de una [copia de carpeta](#copias-de-una-carpeta). `c`, `t` y `m` pueden faltar.
 
 **El relleno** lleva la tira a un tamaño redondo, para que no delate el original. Es [Padmé](https://petsymposium.org/popets/2019/popets-2019-0056.php), con un mínimo de 128 bytes: si `E = ⌊log₂ n⌋` y `S = ⌊log₂ E⌋ + 1`, se redondea hacia arriba al siguiente múltiplo de `2^(E−S)`. Crece un 12 % como mucho, y en ficheros grandes menos de un 3 %.
 
@@ -165,6 +166,24 @@ Los nombres del índice vienen de fuera: antes de usarlos como rutas hay que qui
 **Enlace de un buzón.** `#para=` y, en Base64 para URL: `01 01 ‖ clave pública X-Wing (1216) ‖ nombre en UTF-8`. Su sello sale de los 16 primeros bytes del SHA-256 de la clave pública.
 
 **Fichero de un buzón.** Un fichero v3 normal, con una entrada `mailbox`: semilla (32) ‖ nombre en UTF-8.
+
+## Copias de una carpeta
+
+Una copia es una carpeta con un fichero v3 normal por cada fichero original, y otro llamado `indice.enc`. No añade nada al formato.
+
+- Cada `.enc` lleva una sola entrada, cuyo nombre es la ruta dentro de la carpeta original. Por eso se puede recuperar todo sin el índice.
+- Todos comparten la derivación de la clave (misma sal), así que se abren con un solo cálculo. La clave interna, el identificador y la sal de la cerradura sí son distintos en cada uno.
+- Con los nombres ocultos, cada `.enc` se llama con 16 símbolos al azar. Si no, con la ruta original y `.enc` detrás.
+
+`indice.enc` lleva una entrada `backup`, que es JSON:
+
+```json
+{"v": 1, "id": "…", "name": "Fotos", "hidden": true, "updated": 1798667640000,
+ "locks": [{"kdf": {"id": 2, "p1": 262144, "p2": 3, "p3": 1, "salt": "…"}, "master": "…", "recovery": false}],
+ "files": [["Viaje/faro.jpg", "7txt15pgz7e51sp1.enc", 51300, 1798667280000]]}
+```
+
+`id` es un identificador al azar del que sale el sello de la copia. `locks` guarda la `base` de cada cerradura, para poder añadir ficheros que se abran también con el código de recuperación cuando solo se ha escrito la clave. En `files` van la ruta, el `.enc`, el tamaño y la fecha: si los dos últimos no han cambiado, el fichero no se vuelve a cifrar. Al abrir un fichero se comprueba que su nombre, su tamaño y su fecha son los del índice, para detectar si se ha cambiado por otro o por una versión antigua.
 
 ## Formatos anteriores
 

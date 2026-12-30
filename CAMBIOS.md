@@ -1,5 +1,23 @@
 # Cambios
 
+## 2.1.0
+
+### Copias cifradas de una carpeta
+
+Una pantalla nueva, «Copias». Eliges una carpeta tuya y otra donde dejar la copia, por ejemplo la de Google Drive en tu ordenador. Cipher deja allí cada fichero cifrado, y las siguientes veces solo cifra lo nuevo y lo que haya cambiado.
+
+- Se pone al día cuando pulsas «Actualizar»; no ocurre solo.
+- Los nombres de los ficheros van ocultos, salvo que prefieras verlos.
+- Nunca borra nada de la copia sin preguntar.
+- Puedes buscar un fichero, verlo, recuperarlo todo o comprobar que la copia está bien.
+- Si se corta a medias, sigue por donde iba. Si se pierde el índice, lo rehace.
+- Hace falta Chrome o Edge en un ordenador. Para abrir los ficheros sirve cualquier navegador, también el del móvil.
+- `cipher.py decrypt CARPETA -o salida` recupera una copia entera sin el navegador.
+
+### Arreglos
+
+- Si cifrar algo muy grande tardaba más que el tiempo de borrado automático, el resultado desaparecía nada más terminar.
+
 ## 2.0.0
 
 Cipher por dentro y por fuera es otro. Sigue abriendo todo lo que cifraste con versiones anteriores.

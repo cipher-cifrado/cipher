@@ -37,11 +37,15 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 
 **El sello no es un secreto ni una firma.** Sale de un identificador público. Sirve para no confundirse de fichero. Que nadie lo ha tocado lo garantiza el cifrado, no el dibujo. En los buzones sí es la forma de comprobar que el enlace es auténtico: compara sus 16 cifras con su dueño por otro camino, por ejemplo por teléfono.
 
+**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original. Alguien que pueda escribir en la copia podría borrar ficheros o reponer una versión antigua de uno; «Comprobar que todo se abre» lo detecta, salvo que haya repuesto también un índice antiguo: entonces verías la copia entera tal como estaba ese día.
+
+Una copia en la nube no sustituye a otra en casa: si pierdes la clave, o alguien vacía tu cuenta, te quedas sin ella.
+
 ## La página
 
 - **Solo ejecuta sus propios bloques**, identificados por su huella SHA-256. Un texto o un nombre de fichero con código dentro se enseña tal cual. Además usa Trusted Types, que cierra la puerta por la que se cuela la mayoría de estos ataques.
 - **Tiene prohibido conectarse a ningún sitio.** Lo dice su política de seguridad (CSP) y lo hace cumplir el navegador. Es una segunda barrera: una política así no impide que un código ajeno te lleve a otra página, y por eso la primera es que no pueda haberlo.
-- **No guarda nada tuyo.** En el navegador solo quedan los ajustes y, si lo pides, tus buzones, cifrados.
+- **No guarda nada tuyo.** En el navegador solo quedan los ajustes, el acceso a las carpetas de tus copias y, si lo pides, tus buzones, cifrados. Las claves, nunca.
 - **Se comprueba a sí misma** cada vez que se abre, con resultados calculados por la implementación en Python. Si algo no cuadra, no deja cifrar.
 - **Borra la pantalla** si pasan diez minutos sin tocar nada, y vacía el portapapeles un minuto después de copiar una clave.
 

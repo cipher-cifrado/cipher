@@ -1,10 +1,21 @@
 /* ---------- Abrir ---------- */
+/* Prueba la clave tal cual y, si parece una frase de Cipher copiada de otra manera, también como se escribió. */
+async function openForgiving(motor, item, cred, caches, task) { // caches: una por cada clave que se prueba
+  const phrase = asPhrase(cred.key);
+  let used = cred.key;
+  const p = await openWith(motor, item, cred, caches[0], task, (ms) => progress.key(ms)).catch((e) => {
+    if (e.code !== 'BAD_KEY' || !phrase) throw e;
+    used = phrase;
+    return openWith(motor, item, Object.assign({}, cred, { key: phrase }), caches[1], task, (ms) => progress.key(ms));
+  });
+  p.key = p.openedWith === 'password' ? used : ''; // para volver a cifrarlo igual
+  return p;
+}
 async function openNow() {
   const items = sealedItems();
   const key = ui.clave.value;
   const task = startTask();
-  const cache = new Map();
-  const otherCache = new Map();
+  const caches = [new Map(), new Map()];
   const motor = task.motor();
   const packages = [];
   const failed = [];
@@ -18,15 +29,8 @@ async function openNow() {
       task.check();
       progress.id = item.info.id;
       try {
-        const phrase = asPhrase(key);
-        let used = key;
-        const p = await openWith(motor, item, cred, cache, task, (ms) => progress.key(ms)).catch((e) => {
-          if (e.code !== 'BAD_KEY' || !phrase) throw e;
-          used = phrase;
-          return openWith(motor, item, Object.assign({}, cred, { key: phrase }), otherCache, task, (ms) => progress.key(ms));
-        });
+        const p = await openForgiving(motor, item, cred, caches, task);
         p.item = item;
-        p.key = p.openedWith === 'password' ? used : ''; // para volver a cifrarlo igual
         p.notes = [];
         for (const [k, e] of p.entries.entries()) if (e.kind === 'note') p.notes.push(await (await entryBlob(motor, p.sid, k)).text());
         // Hasta aquí ya se sabe que la clave es buena y que el fichero está completo. Si no es enorme, se repasa entero.
@@ -44,6 +48,7 @@ async function openNow() {
     endTask();
     const box = packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'mailbox';
     if (box) { await adoptMailbox(packages[0]); return; }
+    if (packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'backup') { await showIndex(packages[0]); return; }
     renderOpened();
   } catch (e) {
     task.cancel();
@@ -54,7 +59,7 @@ async function openNow() {
     const hints = { BAD_KEY: 'Revisa mayúsculas, espacios y el idioma del teclado.', BAD_KEY_OR_KEYFILE: 'El fichero llave tiene que ser exactamente el mismo: una foto reenviada o editada ya no sirve.', MEMORY: 'Cierra otras pestañas o prueba en un ordenador.' };
     showError(e, { text: hints[e.code] || '' });
     if (/^BAD_KEY/.test(e.code)) { ui.clave.focus(); ui.clave.select(); }
-  } finally { for (const m of [...cache.values(), ...otherCache.values()]) C.wipe(m); }
+  } finally { for (const c of caches) for (const m of c.values()) C.wipe(m); }
 }
 
 /* ---------- Lo que había dentro ---------- */
@@ -82,8 +87,9 @@ function renderOpened() {
 
   const old = s.packages.some((p) => p.version < 3);
   const actions = [];
-  if (s.packages.length === 1 && s.packages[0].canRekey) actions.push(button('Cambiar la clave', () => changeKey(s.packages[0]), { icon: 'llave' }));
-  if (files.reduce((a, f) => a + f.size, 0) < 1e9) actions.push(button('Modificar y volver a cifrar', () => reuse(false), { icon: 'editar' }));
+  if (s.index) actions.push(button('Volver a la lista', renderIndex, { class: 'b principal-b', icon: 'atras' }));
+  else if (s.packages.length === 1 && s.packages[0].canRekey) actions.push(button('Cambiar la clave', () => changeKey(s.packages[0]), { icon: 'llave' }));
+  if (!s.index && files.reduce((a, f) => a + f.size, 0) < 1e9) actions.push(button('Modificar y volver a cifrar', () => reuse(false), { icon: 'editar' }));
   if (!verified) actions.push(button('Comprobar todo el contenido', verifyAll, { icon: 'bien' }));
   if (old) main.append(block(el('h3', { text: 'Está en un formato anterior' }), el('p', { text: 'Se abre sin problema, pero el formato actual protege más la clave y oculta el tamaño. Puedes volver a cifrarlo con la misma clave.' }), button('Pasarlo al formato actual', () => reuse(true))));
   main.append(block(el('div', { class: 'fila' }, actions, button('Cerrar y borrar de la pantalla', () => startOver(), null))));
@@ -115,33 +121,38 @@ function filesBlock(files) {
     el('p', { class: 'ayuda', text: 'Lo que guardes quedará en tu equipo sin cifrar.' }));
 }
 
-/* Una tarea sobre el paquete abierto, con su pantalla de progreso, que al acabar vuelve al resultado. */
-async function during(title, size, work, done) {
-  const s = S.session;
+/* Una tarea sobre lo que está abierto (un paquete o una copia), con su pantalla de progreso, que al acabar vuelve. */
+async function during(title, size, work, done, s = S.session) {
   const small = size < 3e7;
-  if (!small) { S.task = { cancel() { s.motor.close(); } }; show('proceso'); progress.start(s.packages[0].id, 1, size); progress.phase(title); }
+  if (!small) { S.task = { cancel() { s.motor.close(); } }; show('proceso'); progress.start(s.copy ? s.copy.id : s.packages[0].id, 1, size); progress.phase(title); }
   try {
     const r = await work((d, t) => { if (!small) progress.data(title, d, t, t ? d / t : 1); });
     if (done) toast(done);
     return r;
   } catch (e) {
+    if (e.code === 'ABORTED' && s.copy) { s.motor = new Motor(true); toast('Cancelado.'); return null; }
     if (e.code === 'ABORTED') { startOver(); toast('Cancelado. El paquete se ha cerrado.'); return null; }
     toast(explain(e));
     return null;
-  } finally { if (!small) { endTask(); if (S.session) show('resultado'); } }
+  } finally { if (!small) { endTask(); if (s.copy) show('copias'); else if (S.session) show('resultado'); } }
 }
-async function saveOne(f) {
-  const s = S.session;
+/* Lee un fichero de lo que está abierto. En una copia cada uno está en su .enc: se abre, se lee y se cierra. */
+async function reading(s, f, work) {
+  if (!s.copy) return work(f.sid, f.index);
+  const p = await s.copy.openFile(s.motor, f.name);
+  try { return await work(p.sid, 0); } finally { if (!s.motor.closed) await s.motor.call('close', { sid: p.sid }); }
+}
+async function saveOne(f, s = S.session) {
   if (f.size > BIG && window.showSaveFilePicker) {
     const handle = await showSaveFilePicker({ suggestedName: safePart(baseName(f.name)) }).catch(() => null);
     if (!handle) return;
     await during('Guardando ' + baseName(f.name), f.size, async (tick) => {
       const sink = new FileSink(handle);
-      try { await s.motor.call('read', { sid: f.sid, index: f.index }, { chunk: (c) => sink.write(c), progress: tick }); await sink.finish(); } catch (e) { await sink.abort(); throw e; }
-    }, 'Guardado.');
+      try { await reading(s, f, (sid, index) => s.motor.call('read', { sid, index }, { chunk: (c) => sink.write(c), progress: tick })); await sink.finish(); } catch (e) { await sink.abort(); throw e; }
+    }, 'Guardado.', s);
     return;
   }
-  const blob = await during('Preparando ' + baseName(f.name), f.size, (tick) => entryBlob(s.motor, f.sid, f.index, 'application/octet-stream', tick));
+  const blob = await during('Preparando ' + baseName(f.name), f.size, (tick) => reading(s, f, (sid, index) => entryBlob(s.motor, sid, index, 'application/octet-stream', tick)), '', s);
   if (blob) saveBlob(blob, baseName(f.name));
 }
 async function saveAll(toFolder) {
@@ -164,25 +175,24 @@ async function verifyAll() {
 }
 
 /* ---------- Ver sin guardar ---------- */
-async function preview(index) {
-  const s = S.session;
+async function preview(index, s = S.session) {
   const f = s.files[index];
   const d = $('#visor');
   const pv = previewKind(f.name, f.size);
   const seen = s.files.map((x, i) => (previewKind(x.name, x.size) ? i : -1)).filter((i) => i >= 0);
   const at = seen.indexOf(index);
-  const go = (n) => preview(seen[(at + n + seen.length) % seen.length]);
+  const go = (n) => preview(seen[(at + n + seen.length) % seen.length], s);
   const area = el('div', { class: 'lienzo' }, el('p', { class: 'ayuda', text: 'Descifrando…' }));
   const focused = d.open && document.activeElement.getAttribute('aria-label');
   const arrow = (name, label, n) => (seen.length > 1 ? el('button', { type: 'button', class: 'redondo', 'aria-label': label, onclick: () => go(n) }, icon(name)) : null);
   d.replaceChildren(el('div', null, el('header', null, el('h2', { id: 't-visor', text: baseName(f.name) }), arrow('atras', 'Anterior', -1), arrow('sigue', 'Siguiente', 1),
-    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar', onclick: () => saveOne(f) }, icon('guardar')), el('button', { type: 'button', class: 'redondo', 'aria-label': 'Cerrar', autofocus: true, onclick: () => d.close() }, icon('quitar'))), area));
+    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar', onclick: () => saveOne(f, s) }, icon('guardar')), el('button', { type: 'button', class: 'redondo', 'aria-label': 'Cerrar', autofocus: true, onclick: () => d.close() }, icon('quitar'))), area));
   d.onkeydown = (e) => { if (seen.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.tagName !== 'VIDEO') go(e.key === 'ArrowRight' ? 1 : -1); };
   if (!d.open) d.showModal(); else ($(`[aria-label="${focused}"]`, d) || $('[aria-label=Cerrar]', d)).focus();
   let url = '';
   d.onclose = () => { if (url) URL.revokeObjectURL(url); d.replaceChildren(); };
   try {
-    const blob = await entryBlob(s.motor, f.sid, f.index, pv.type);
+    const blob = await reading(s, f, (sid, index) => entryBlob(s.motor, sid, index, pv.type));
     if (!area.isConnected) return;
     if (pv.kind === 'texto') {
       const text = new TextDecoder().decode(await blob.slice(0, 2e6).arrayBuffer());

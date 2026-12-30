@@ -11,7 +11,7 @@ async function openWith(motor, item, cred, cache, task, onKey) { // cred: { key,
   for (const kdf of item.info.kdfs) {
     const id = [item.info.version, kdf.id, kdf.p1, kdf.p2, kdf.p3, C.hex(kdf.salt)].join();
     if (!cache.has(id)) { onKey(stretchTime(kdf)); cache.set(id, await stretch(kdf, cred.key, item.info.version, task)); }
-    try { return await attempt([{ kdf, master: cache.get(id) }]); } catch (e) {
+    try { return Object.assign(await attempt([{ kdf, master: cache.get(id) }]), { lock: { kdf, master: cache.get(id).slice() } }); } catch (e) {
       if (!['BAD_KEY', 'BAD_KEY_OR_KEYFILE', 'KEYFILE_REQUIRED'].includes(e.code)) throw e;
       if (!error || e.code !== 'BAD_KEY') error = e;
     }
