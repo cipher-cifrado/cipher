@@ -77,14 +77,14 @@ async function stretch(kdf, password, version, task) {
   const t0 = performance.now();
   try {
     const master = await m.call('stretch', { kdf, password, version });
-    if (kdf.id === 2) { prefs.speed = Math.round(((performance.now() - t0) / stretchCost(kdf)) * 1000) / 1000; savePrefs(); }
+    if (stretchCost(kdf) > 100) { prefs.speed = Math.round(((performance.now() - t0) / stretchCost(kdf)) * 1000) / 1000; savePrefs(); }
     return master;
   } finally { m.close(); if (task) task.motors.delete(m); }
 }
 
 /* Algo en marcha que se puede cancelar. */
 class Task {
-  constructor() { this.motors = new Set(); this.cancelled = false; this.cleanup = []; }
+  constructor(show) { this.motors = new Set(); this.cancelled = false; this.show = show; } // show: dónde se cuenta cómo va
   motor() { const m = new Motor(true); this.motors.add(m); return m; }
   check() { if (this.cancelled) throw new C.CipherError('ABORTED'); }
   cancel() { this.cancelled = true; for (const m of this.motors) m.close(); }

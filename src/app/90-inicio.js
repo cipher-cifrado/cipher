@@ -1,5 +1,15 @@
 /* ---------- Empezar de cero y borrar ---------- */
-const anythingToWipe = () => !isEmpty() || !!ui.clave.value || !!S.keyfile || !!S.result || !!S.session || !!S.mailbox || !!S.copy || !!S.to;
+const inUse = () => !isEmpty() || !!ui.clave.value || !!S.keyfile || !!S.result || !!S.session || !!S.mailbox || !!S.to;
+const anythingToWipe = () => inUse() || !!S.copy;
+const unsaved = () => !!S.result && !S.result.message && S.result.outputs.some((o) => !o.saved);
+async function canLeave() { // antes de cerrar un resultado sin guardar
+  return !unsaved() || await ask('Aún no has guardado lo que acabas de cifrar', [el('p', { text: 'Si sigues, tendrás que cifrarlo otra vez.' })], [{ label: 'Volver', value: false, main: true }, { label: 'Seguir sin guardarlo', value: true }]) === true;
+}
+/* Un aviso que se queda arriba hasta que se hace algo. */
+function note(text) {
+  $('#nota').hidden = !text;
+  $('#nota').replaceChildren(text ? el('div', { class: 'aviso suave' }, el('p', { text })) : '');
+}
 function closeSession() {
   if (S.session) { S.session.motor.close(); S.session = null; }
   S.result = null;
@@ -38,10 +48,29 @@ function wipeAll(message) {
   renderBoxes();
   renderCopies();
 }
+
+/* ---------- Borrar la pantalla si no hay nadie ---------- */
 let lastTouch = Date.now();
-for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart']) addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true, capture: true });
+let warned = false;
+function touched() {
+  lastTouch = Date.now();
+  if (warned) { warned = false; hideToast(); }
+}
+for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart']) addEventListener(ev, () => { touched(); if (!$('#nota').hidden) note(''); }, { passive: true, capture: true });
+addEventListener('pointermove', () => { if (warned) touched(); }, { passive: true });
+function leaveAlone() { // una copia que está vigilando su carpeta sigue, pero sin enseñar lo que hay
+  const view = current;
+  const s = S.copy && S.copy.watch ? S.copy : null;
+  if (s) { Object.assign(s, { veiled: true, key: '', code: '' }); S.copy = null; }
+  wipeAll();
+  if (s) { S.copy = s; watchTitle(); render(); renderCopy(); if (view === 'copias') { show('copias'); return; } } // ahí ya se explica
+  note('Cipher ha borrado la pantalla a las ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) + ', porque llevabas ' + (prefs.lock === 30 ? 'media hora' : prefs.lock + ' minutos') + ' sin tocar nada. El tiempo se cambia en Ajustes.');
+}
 setInterval(() => {
-  if (prefs.lock && !S.task && Date.now() - lastTouch > prefs.lock * 60000 && anythingToWipe()) { wipeAll(); toast('He borrado la pantalla porque llevabas un rato sin tocar nada.'); }
+  if (!prefs.lock || S.task || !(inUse() || (S.copy && !S.copy.veiled))) return;
+  if ($$('video, audio').some((m) => !m.paused)) { lastTouch = Date.now(); return; } // está viendo algo
+  const left = lastTouch + prefs.lock * 60000 - Date.now();
+  if (left <= 0) { warned = false; hideToast(); leaveAlone(); } else if (left <= 60000 && !warned) { warned = true; toast('En un minuto Cipher borrará la pantalla. Mueve el ratón o toca algo si sigues aquí.', left); }
 }, 5000);
 
 /* ---------- Lo que hace cada cosa ---------- */
@@ -86,9 +115,14 @@ addEventListener('drop', async (e) => {
   delete ui.hoja.dataset.encima;
   if (S.task || $('dialog[open]')) return;
   const list = await fromDrop(e.dataTransfer);
-  if (current !== 'inicio') startOver();
-  if (list.length) addFiles(list);
+  if (list.length) receive(list);
 });
+/* Ficheros que llegan de fuera, esté lo que esté en pantalla. */
+async function receive(list) {
+  if (S.task) { toast('Espera a que termine lo que está en marcha y vuelve a abrirlo.'); return; }
+  if (current !== 'inicio') { if (!(await canLeave())) return; startOver(); }
+  addFiles(list);
+}
 addEventListener('paste', (e) => { // ficheros copiados en el explorador o capturas de pantalla
   const f = [...(e.clipboardData ? e.clipboardData.files : [])];
   if (!f.length || current !== 'inicio' || $('dialog[open]')) return;
@@ -129,7 +163,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.task && current === 'proceso') S.task.cancel();
 });
 $('#cancelar').onclick = () => { if (S.task) S.task.cancel(); };
-addEventListener('beforeunload', (e) => { if (S.task || (S.mailbox && S.mailbox.fresh && !S.mailbox.saved) || (S.result && S.result.outputs.some((o) => !o.saved) && !S.result.message)) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (S.task || (S.copy && S.copy.watch && S.copy.watch.writing) || (S.mailbox && S.mailbox.fresh && !S.mailbox.saved) || unsaved()) e.preventDefault(); });
 
 new IntersectionObserver(([e]) => $('.accion').toggleAttribute('data-flota', !e.isIntersecting && e.boundingClientRect.top > 0)).observe($('#fin'));
 
@@ -184,4 +218,5 @@ let sized = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== sized) { sized = innerWidth; paintBand(); for (const s of Seal.all) if (s.cv.isConnected) s.draw(); } });
 dictionaryReady.then(renderKey);
 selfTest();
+watchWasCut();
 readAddress();

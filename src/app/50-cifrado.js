@@ -11,7 +11,7 @@ function secretBox(text, label) { // un secreto tapado, con botones para verlo y
 }
 const block = (...kids) => el('div', { class: 'bloque' }, kids);
 function receipt(id, needs, note, number) { // la columna del sello
-  return el('aside', { class: 'comprobante' }, Seal.of(id), el('h3', { class: 'numero', text: number || sealNumber(id) }), el('p', { class: 'ayuda', text: note }),
+  return el('aside', { class: 'comprobante' }, Seal.of(id), el('h3', { class: 'numero', text: number || 'Sello ' + sealNumber(id) }), el('p', { class: 'ayuda', text: note }),
     needs && needs.length ? el('h3', { class: 'solo-ancho', text: 'Para abrirlo hará falta' }) : null, needs && needs.length ? el('ul', { class: 'falta solo-ancho' }, needs) : null);
 }
 
@@ -48,10 +48,10 @@ function renderSealed() {
     }
   }
   main.append(block(!r.files ? null : el('p', { text: r.files === 1 ? 'El original sigue en tu equipo, sin cifrar. Bórralo tú si ya no lo necesitas.' : 'Los originales siguen en tu equipo, sin cifrar. Bórralos tú si ya no los necesitas.' }),
-    button('Cifrar otra cosa', () => startOver())));
+    button('Cifrar otra cosa', async () => { if (await canLeave()) startOver(); })));
 
   const needs = neededToOpen({ items: r.message ? 'El mensaje cifrado' : one ? 'El fichero .enc' : 'Los ficheros .enc', key: !r.to, keyfile: r.keyfile && r.keyfile.name, mailbox: r.to && r.to.name, recovery: !!r.code });
-  $('#v-resultado').replaceChildren(main, receipt(r.outputs[0].id, needs, one ? 'Es su sello. Quien lo abra verá el mismo.' : 'Es el sello del primero. Cada fichero tiene el suyo.'));
+  $('#v-resultado').replaceChildren(main, receipt(r.outputs[0].id, needs, one ? 'Es su matrícula, en dibujo. Al abrirlo saldrá la misma. No hay que guardarla.' : 'La matrícula del primero, en dibujo. Cada fichero tiene la suya.'));
   show('resultado');
   focusTitle('t-resultado');
 }

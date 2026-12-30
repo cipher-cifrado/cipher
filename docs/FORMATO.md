@@ -173,17 +173,27 @@ Una copia es una carpeta con un fichero v3 normal por cada fichero original, y o
 
 - Cada `.enc` lleva una sola entrada, cuyo nombre es la ruta dentro de la carpeta original. Por eso se puede recuperar todo sin el índice.
 - Todos comparten la derivación de la clave (misma sal), así que se abren con un solo cálculo. La clave interna, el identificador y la sal de la cerradura sí son distintos en cada uno.
-- Con los nombres ocultos, cada `.enc` se llama con 16 símbolos al azar. Si no, con la ruta original y `.enc` detrás.
+- Con los nombres ocultos, cada `.enc` se llama con 16 símbolos al azar. Si no, con la ruta original y `.enc` detrás, salvo que ya hubiera otro igual o no cupiera en el disco.
+- Puede haber varios `.enc` con el mismo nombre dentro. El bueno es el que tenga la `c` más alta en su índice, es decir, el que se cifró más tarde. Los demás son versiones anteriores. Con los nombres a la vista, están en la carpeta `Versiones anteriores`.
 
 `indice.enc` lleva una entrada `backup`, que es JSON:
 
 ```json
 {"v": 1, "id": "…", "name": "Fotos", "hidden": true, "updated": 1798667640000,
  "locks": [{"kdf": {"id": 2, "p1": 262144, "p2": 3, "p3": 1, "salt": "…"}, "master": "…", "recovery": false}],
- "files": [["Viaje/faro.jpg", "7txt15pgz7e51sp1.enc", 51300, 1798667280000]]}
+ "files": [["Viaje/faro.jpg", "7txt15pgz7e51sp1.enc", 51300, 1798667280000]],
+ "old": [["Viaje/faro.jpg", "k3v9q0m2x7r5t1wz.enc", 48200, 1798580880000, 1798667640000]]}
 ```
 
 `id` es un identificador al azar del que sale el sello de la copia. `locks` guarda la `base` de cada cerradura, para poder añadir ficheros que se abran también con el código de recuperación cuando solo se ha escrito la clave. En `files` van la ruta, el `.enc`, el tamaño y la fecha: si los dos últimos no han cambiado, el fichero no se vuelve a cifrar. Al abrir un fichero se comprueba que su nombre, su tamaño y su fecha son los del índice, para detectar si se ha cambiado por otro o por una versión antigua.
+
+Pueden aparecer además:
+
+- Un quinto valor en una entrada de `files`: otra fecha con la que ya se ha comprobado que el contenido es el mismo. Pasa al recuperar los ficheros o al llevarlos a otro ordenador.
+- `old`: las versiones anteriores. El quinto valor es cuándo dejaron de ser la última.
+- `before`: con la misma forma que `locks`, las cerraduras de antes, mientras se está cambiando la clave. El índice es lo primero que se escribe con la nueva, así que si el cambio se corta, con ella se abre todo: lo que ya se ha cambiado y lo que no.
+
+Quien solo lea la copia puede no hacer caso de ninguna de las tres. Con probar las cerraduras de `locks` y de `before` se abre todo.
 
 ## Formatos anteriores
 

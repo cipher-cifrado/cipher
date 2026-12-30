@@ -95,7 +95,7 @@ function renderOpened() {
   main.append(block(el('div', { class: 'fila' }, actions, button('Cerrar y borrar de la pantalla', () => startOver(), null))));
 
   const first = s.packages[0];
-  $('#v-resultado').replaceChildren(main, receipt(first.id, null, s.packages.length > 1 ? 'Es el sello del primero de los ' + s.packages.length + '.' : 'Es el mismo que vio quien lo cifró.'));
+  $('#v-resultado').replaceChildren(main, receipt(first.id, null, s.packages.length > 1 ? 'La matrícula del primero de los ' + s.packages.length + '.' : 'La matrícula de este cifrado, la misma que salió al cifrarlo.'));
   show('resultado');
   focusTitle('t-resultado');
 }
@@ -139,21 +139,22 @@ async function during(title, size, work, done, s = S.session) {
 /* Lee un fichero de lo que está abierto. En una copia cada uno está en su .enc: se abre, se lee y se cierra. */
 async function reading(s, f, work) {
   if (!s.copy) return work(f.sid, f.index);
-  const p = await s.copy.openFile(s.motor, f.name);
+  const p = await s.copy.open(s.motor, f.name, { file: f.enc, size: f.size, mtime: f.mtime });
   try { return await work(p.sid, 0); } finally { if (!s.motor.closed) await s.motor.call('close', { sid: p.sid }); }
 }
 async function saveOne(f, s = S.session) {
+  const name = f.as || baseName(f.name);
   if (f.size > BIG && window.showSaveFilePicker) {
-    const handle = await showSaveFilePicker({ suggestedName: safePart(baseName(f.name)) }).catch(() => null);
+    const handle = await showSaveFilePicker({ suggestedName: safePart(name) }).catch((e) => { if (e.name !== 'AbortError') toast(explain(e)); return null; });
     if (!handle) return;
-    await during('Guardando ' + baseName(f.name), f.size, async (tick) => {
+    await during('Guardando ' + name, f.size, async (tick) => {
       const sink = new FileSink(handle);
       try { await reading(s, f, (sid, index) => s.motor.call('read', { sid, index }, { chunk: (c) => sink.write(c), progress: tick })); await sink.finish(); } catch (e) { await sink.abort(); throw e; }
     }, 'Guardado.', s);
     return;
   }
-  const blob = await during('Preparando ' + baseName(f.name), f.size, (tick) => reading(s, f, (sid, index) => entryBlob(s.motor, sid, index, 'application/octet-stream', tick)), '', s);
-  if (blob) saveBlob(blob, baseName(f.name));
+  const blob = await during('Preparando ' + name, f.size, (tick) => reading(s, f, (sid, index) => entryBlob(s.motor, sid, index, 'application/octet-stream', tick)), '', s);
+  if (blob) saveBlob(blob, name);
 }
 async function saveAll(toFolder) {
   const s = S.session;
@@ -161,7 +162,12 @@ async function saveAll(toFolder) {
   if (toFolder) { dir = await showDirectoryPicker({ id: 'cipher', mode: 'readwrite' }).catch(() => null); if (!dir) return; }
   const total = s.files.reduce((a, f) => a + f.size, 0);
   const name = safePart(baseName(s.packages[0].item.path).replace(/(\.html?)?(\.enc)?$/i, '')) || 'contenido';
-  await during('Guardando', total, (tick) => saveMany(s.motor, s.files, dir, name, tick), dir ? 'Guardado en la carpeta.' : '');
+  const failed = await during('Guardando', total, (tick) => saveMany(s.motor, s.files, dir, name, tick));
+  if (failed && failed.length) ask('No se ha podido guardar todo', [failures('Faltan estos:', failed), el('p', { text: 'Los demás están en la carpeta. Prueba a guardar estos de uno en uno.' })], [{ label: 'Entendido', value: null, main: true }]);
+  else if (failed && dir) toast('Guardado en la carpeta.');
+}
+function failures(title, list) { // [{ path, error }]
+  return el('div', { class: 'aviso' }, el('p', null, el('strong', { text: title })), el('ul', null, list.slice(0, 20).map((f) => el('li', { text: f.path + ': ' + explain(f.error) })), list.length > 20 ? el('li', { text: 'y ' + nf(list.length - 20, 0) + ' más' }) : null));
 }
 async function verifyAll() {
   const s = S.session;
@@ -175,13 +181,13 @@ async function verifyAll() {
 }
 
 /* ---------- Ver sin guardar ---------- */
-async function preview(index, s = S.session) {
-  const f = s.files[index];
+async function preview(index, s = S.session, files = s.files) {
+  const f = files[index];
   const d = $('#visor');
   const pv = previewKind(f.name, f.size);
-  const seen = s.files.map((x, i) => (previewKind(x.name, x.size) ? i : -1)).filter((i) => i >= 0);
+  const seen = files.map((x, i) => (previewKind(x.name, x.size) ? i : -1)).filter((i) => i >= 0);
   const at = seen.indexOf(index);
-  const go = (n) => preview(seen[(at + n + seen.length) % seen.length], s);
+  const go = (n) => preview(seen[(at + n + seen.length) % seen.length], s, files);
   const area = el('div', { class: 'lienzo' }, el('p', { class: 'ayuda', text: 'Descifrando…' }));
   const focused = d.open && document.activeElement.getAttribute('aria-label');
   const arrow = (name, label, n) => (seen.length > 1 ? el('button', { type: 'button', class: 'redondo', 'aria-label': label, onclick: () => go(n) }, icon(name)) : null);
@@ -209,8 +215,11 @@ async function preview(index, s = S.session) {
 /* ---------- Cambiar la clave ---------- */
 async function changeKey(p) {
   const fields = keyFields('nueva', 'Clave nueva');
+  const keyfile = p.item.info.keyfile && p.openedWith === 'password' ? S.session.keyfile : null;
   onEnter(fields.inputs, () => $('#ventana .principal-b').click());
-  const v = await ask('Cambiar la clave', [el('p', { text: 'El contenido no se vuelve a cifrar: solo cambia la cerradura. Las copias que ya existan se seguirán abriendo con la clave de antes. Si alguien ha podido verla, es mejor «Modificar y volver a cifrar».' }), ...fields.nodes],
+  const v = await ask('Cambiar la clave', [el('p', { text: 'El contenido no se vuelve a cifrar: solo cambia la cerradura. Las copias que ya existan se seguirán abriendo con la clave de antes. Si alguien ha podido verla, es mejor «Modificar y volver a cifrar».' }),
+    p.item.info.keyfile ? el('p', { text: keyfile ? 'Seguirá haciendo falta el fichero llave «' + keyfile.name + '».' : 'Ya no hará falta el fichero llave.' }) : '',
+    p.item.info.recovery ? el('p', { text: 'El código de recuperación que tenía dejará de servir.' }) : '', ...fields.nodes],
     [{ label: 'Cambiar la clave', value: 'ok', main: true, check: () => fields.valid() }, { label: 'Dejarlo como está', value: null }]);
   if (v !== 'ok') return;
   const s = S.session;
@@ -218,19 +227,19 @@ async function changeKey(p) {
   const level = C.LEVELS[p.double ? 'maximo' : 'alto'];
   try {
     progress.start(p.id, stretchTime(level.kdf), 0);
-    const { locks, code } = await makeLocks(fields.key, fields.recovery, level, task);
+    const { locks, code } = await makeLocks(fields.key, fields.recovery, level, task, keyfile);
     const { header, replaces } = await s.motor.call('rekey', { sid: p.sid, locks });
     const blob = new Blob([header, p.item.file.slice(replaces)], { type: 'application/octet-stream' });
     const probe = task.motor(); // y se comprueba que la clave nueva abre
-    const o = await probe.call('open', { source: blob, creds: { masters: [locks[0]] } });
+    const o = await probe.call('open', { source: blob, creds: { masters: [locks[0]], keyfile: keyfile && keyfile.digest } });
     await probe.call('close', { sid: o.sid });
     probe.close();
     const onlyText = !p.entries.some((e) => e.kind === '');
-    S.result = { kind: 'cifrado', outputs: [{ id: p.id, blob, name: baseName(p.item.path).replace(/\.enc$/i, '') }], code, key: fields.key, phrase: false, message: onlyText && p.item.message, files: 0, keyfile: null, to: null, when: Date.now(), rekeyed: true };
+    S.result = { kind: 'cifrado', outputs: [{ id: p.id, blob, name: baseName(p.item.path).replace(/\.enc$/i, '') }], code, key: fields.key, phrase: false, message: onlyText && p.item.message, files: 0, keyfile, to: null, when: Date.now(), rekeyed: true };
     endTask();
     renderSealed();
     $('#t-resultado').textContent = 'Clave cambiada';
-    $('#v-resultado .entrada').textContent = 'Este fichero sustituye al anterior: solo se abre con la clave nueva. Borra tú el antiguo.';
+    $('#v-resultado .entrada').textContent = 'Guarda este fichero antes de borrar el antiguo: hasta entonces lo necesita. El nuevo solo se abre con la clave nueva.';
   } catch (e) {
     task.cancel();
     endTask();

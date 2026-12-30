@@ -38,12 +38,20 @@ La clave, siempre por otro camino. Si va en el mismo mensaje, no protege nada.
 
 ## Copias cifradas de una carpeta
 
-En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dejar la copia, por ejemplo la que sincroniza Google Drive. Cipher deja allí cada fichero en su propio `.enc`. Cuando pulsas **Actualizar**, solo cifra lo nuevo y lo que haya cambiado.
+En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dejar la copia, por ejemplo la que sincroniza Google Drive. Cipher deja allí cada fichero en su propio `.enc`. Cuando pulsas **Actualizar**, solo cifra lo nuevo y lo que haya cambiado. Si activas **Cifrar automáticamente lo nuevo**, lo hace solo mientras tengas la copia abierta.
 
-- La carpeta original se queda como está. No la pongas dentro de la que se sube a la nube, o se subiría sin cifrar.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/copia-uv.png">
+  <img src="docs/capturas/copia.png" alt="La copia cifrada de una carpeta: qué carpeta sigue sin cifrar y cuál está cifrada, el botón para actualizarla y la lista de ficheros">
+</picture>
+
+- La carpeta original se queda como está, sin cifrar. No la pongas dentro de la que se sube a la nube.
+- **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
 - Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta o abre `indice.enc` desde el móvil: dice cómo se llama cada uno.
-- Lo que borras de tu carpeta sigue en la copia hasta que pidas quitarlo.
+- Puedes tener varias copias, cambiarles la clave y mover las carpetas de sitio.
 - Hacer copias necesita Chrome o Edge en un ordenador. Abrirlas, no.
+- Los accesos directos de Windows no se copian: el navegador no deja leerlos.
+- El fichero descargado no recuerda tus copias; la web y la aplicación instalada, sí. [Por qué](docs/SEGURIDAD.md#la-web-o-el-fichero).
 
 ## Qué protección da
 
@@ -86,7 +94,7 @@ echo "secreto" | python3 cipher.py text-encrypt
 python3 cipher.py mailbox-new "Mi nombre"                  # crear un buzón
 ```
 
-La clave se pide por teclado. Para programarlo, usa la variable `CIPHER_PASSWORD` o `--password-file`.
+La clave se pide por teclado. Para programarlo, usa la variable `CIPHER_PASSWORD` o `--password-file`. Si le das varios ficheros y alguno está dañado, sigue con los demás y al final dice cuál es.
 
 ## Licencia
 

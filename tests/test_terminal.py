@@ -97,6 +97,9 @@ def main() -> int:
         ok("con ella sí", Orden("verify", "--keyfile", en("llave.bin"), en("doble.enc")).bien)
         o = Orden("inspect", en("doble.enc"))
         ok("inspect no necesita la clave", o.bien and "512" in o.sale, o.sale + o.queja)
+        o = Orden("rekey", "--keyfile", en("llave.bin"), en("doble.enc"), CIPHER_NEW_PASSWORD="nueva")
+        ok("rekey avisa si deja de hacer falta el fichero llave", o.bien and "ya no hará falta el fichero llave" in o.queja and Orden("verify", en("doble.enc"), clave="nueva").bien, o.queja)
+        ok("y el nivel máximo sigue siéndolo", "512" in Orden("inspect", en("doble.enc")).sale)
 
         o = Orden("text-encrypt", entrada="Un secreto ñ €\nen dos líneas\n")
         ok("text-encrypt", o.bien and o.sale.startswith("-----BEGIN CIPHER MESSAGE-----"), o.queja)
@@ -122,6 +125,38 @@ def main() -> int:
         ok("recuperar una copia entera", o.bien and lee(en("recuperada", "Viaje", "Faro ñ.txt")) == b"un faro" and lee(en("recuperada", "lista.txt")) == b"pan y leche", o.queja)
         ok("y pide dónde dejarla", "-o" in Orden("decrypt", c, clave=CLAVE_COPIA).queja)
         ok("verify con una carpeta", Orden("verify", c, clave=CLAVE_COPIA).bien)
+
+        # otra con versiones anteriores, nombres que empiezan por punto y un cambio de clave que se cortó a la mitad
+        c = os.path.join(MUESTRAS, "copia-a-medias")
+        o = Orden("decrypt", c, "-o", en("medias"), clave=CLAVE_COPIA)
+        ok("una copia a medio cambiar de clave se recupera entera", o.bien and lee(en("medias", "Viaje", "Faro ñ.txt")) == b"un faro" and lee(en("medias", "foto.jpg")) == b"no es una foto", o.queja)
+        ok("los nombres que empiezan por punto no cambian", lee(en("medias", ".oculto", ".env")) == b"CLARO=1")
+        antes = en("medias", "Versiones anteriores")
+        ok("de cada fichero, la última versión, y las anteriores aparte", lee(en("medias", "lista.txt")) == b"pan, leche y huevos" and sorted(lee(os.path.join(antes, n)) for n in os.listdir(antes)) == [b"pan", b"pan y leche"], os.listdir(antes))
+        ok("list dice cuáles son las anteriores", Orden("list", c, clave=CLAVE_COPIA).sale.count(", versión anterior") == 2)
+        o = Orden("verify", c, clave="la de antes, 4 nubes")
+        ok("con la clave de antes ya no se abre, y lo dice una sola vez", o.codigo == 1 and o.queja.strip() == "La clave no es correcta.", o.queja)
+        o = Orden("rekey", os.path.join(c, "indice.enc"), clave=CLAVE_COPIA, CIPHER_NEW_PASSWORD="nueva")
+        ok("rekey no estropea una copia", o.codigo == 1 and "Copias" in o.queja, o.queja)
+
+        # varios, y uno está mal: los demás tienen que salir
+        for n in ("a", "b", "c"):
+            pon(en("tres", n + ".txt"), n.encode() * 50)
+        Orden("encrypt", *(en("tres", n + ".txt") for n in "abc"))
+        b = bytearray(lee(en("tres", "b.txt.enc")))
+        b[-30] ^= 1
+        pon(en("tres", "b.txt.enc"), bytes(b))
+        o = Orden("decrypt", en("tres"), "-o", en("tres-sale"))
+        ok("si uno está dañado, saca los demás", o.codigo == 1 and sorted(os.listdir(en("tres-sale"))) == ["a.txt", "c.txt"], o.queja)
+        ok("y dice cuál es", "1 de 3" in o.queja and "b.txt.enc" in o.queja and "a.txt.enc" not in o.queja, o.queja)
+        o = Orden("decrypt", en("tres"), "-o", en("tres-sale"))
+        ok("repetirlo no se atasca con lo que ya estaba", "2 ya estaban" in o.queja and "Ya existe" not in o.queja, o.queja)
+        o = Orden("verify", *(en("tres", n + ".txt.enc") for n in "abc"))
+        ok("verify también sigue con los demás", o.sale.count("entero y sin cambios") == 2 and "b.txt.enc" in o.queja, o.sale + o.queja)
+        pon(en("tres", "d.txt"), b"d")
+        o = Orden("encrypt", "--recovery", en("tres", "d.txt"), en("tres", "a.txt"))
+        codigo = re.search(r"([0-9A-Z]{5}-){4}[0-9A-Z]{5}", o.queja)
+        ok("si uno no se puede cifrar, el código de los demás se enseña igual", o.codigo == 1 and "Ya existe" in o.queja and codigo and Orden("verify", en("tres", "d.txt.enc"), clave=codigo.group()).bien, o.queja)
 
         pon(en("suelto.txt"), b"soltado encima")
         ok("si solo se le da un fichero, lo cifra", Orden(en("suelto.txt")).bien and os.path.exists(en("suelto.txt.enc")))

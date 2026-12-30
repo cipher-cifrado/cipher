@@ -53,7 +53,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)
@@ -745,16 +745,30 @@ def find_message(text: str) -> Optional[bytes]:
 # --------------------------------------------------------------------------- #
 # Nombres de fichero seguros
 # --------------------------------------------------------------------------- #
-_HIDDEN = re.compile("[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+# U+200C y U+200D se respetan: forman parte de algunos emojis y no engañan a nadie
+_HIDDEN = re.compile("[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 _RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)", re.I)
 
 
 def safe_part(part: str) -> str:
     """Un nombre recibido no puede salirse de la carpeta, ni disfrazar su extensión con caracteres invisibles."""
-    part = re.sub(r'[<>:"|?*\\/]', "_", _HIDDEN.sub("", part)).strip(" .")
+    part = part.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    part = re.sub(r"^\s+|[\s.]+$", "", re.sub(r'[<>:"|?*\\/]', "_", _HIDDEN.sub("", part)))
     if _RESERVED.match(part):
         part = "_" + part
-    return part[:200] or "sin nombre"
+    return shorten(part) or "sin nombre"
+
+
+def shorten(name: str) -> str:
+    """Si es demasiado largo para el disco, lo acorta sin perder la extensión."""
+    def fits(n: str) -> bool:
+        return len(n.encode("utf-16-le")) <= 480 and (os.name == "nt" or len(n.encode("utf-8")) <= 250)
+    stem, ext = os.path.splitext(name)
+    if len(ext) > 16:
+        stem, ext = name, ""
+    while not fits(stem + ext):
+        stem = stem[:-1]
+    return stem + ext
 
 
 def safe_path(name: str) -> str:
@@ -840,13 +854,14 @@ def collect(path: str) -> list[Item]:
     return out
 
 
-def make_locks(args, password: Optional[str], keyfile: Optional[bytes], recovery: bool, mailboxes: list[str], params) -> tuple[list[Lock], str]:
+def make_locks(args, password: Optional[str], keyfile: Optional[bytes], recovery, mailboxes: list[str], params) -> tuple[list[Lock], str]:
+    """`recovery`: si hace falta un código de recuperación, o el que hay que usar."""
     locks, code = [], ""
     if password is not None:
         kdf = Kdf(*params, os.urandom(16))
         locks.append(Lock(kdf.stretch(password), kdf, keyfile))
         if recovery:
-            code, cheap = new_recovery_code(), Kdf(*RECOVERY_KDF, os.urandom(16))
+            code, cheap = recovery if isinstance(recovery, str) else new_recovery_code(), Kdf(*RECOVERY_KDF, os.urandom(16))
             locks.append(Lock(cheap.stretch(code), cheap, recovery=True))
     for m in mailboxes:
         if os.path.exists(m):
@@ -863,6 +878,32 @@ def show_code(code: str) -> None:
         sys.stderr.write(f"\nCódigo de recuperación (apúntalo, no se volverá a mostrar):\n\n    {code}\n\n")
 
 
+class Batch:
+    """Varios ficheros, uno detrás de otro. Si alguno falla se sigue con los demás, y al final se dice cuáles."""
+
+    def __init__(self, total: int, verb: str) -> None:
+        self.total, self.verb, self.failed = total, verb, []
+
+    def run(self, path: str, work: Callable[[], None]) -> bool:
+        try:
+            work()
+            return True
+        except (CipherError, OSError) as e:
+            if self.total == 1 or getattr(e, "code", "") in ("EMPTY", "MISMATCH", "MAILBOX", "MEMORY"):
+                raise
+            self.failed.append((path, e))
+            return False
+
+    def end(self) -> None:
+        if not self.failed:
+            return
+        first = self.failed[0][1]
+        if len(self.failed) == self.total and all(getattr(e, "code", "") == "BAD_KEY" for _, e in self.failed):
+            raise first
+        lines = "".join(f"\n  {p}: {e.strerror if isinstance(e, OSError) else e}" for p, e in self.failed)
+        raise CipherError("SOME", f"No se ha podido {self.verb} {len(self.failed)} de {self.total}:{lines}")
+
+
 def cmd_encrypt(a) -> None:
     to = a.to or []
     password = None if to and not a.also_password else ask_password(a, confirm=True)
@@ -871,17 +912,22 @@ def cmd_encrypt(a) -> None:
         params = {"standard": params, "max": LEVELS["maximo"][1], "compat": (KDF_PBKDF2, 600000, 0, 0)}[a.profile]
     locks, code = make_locks(a, password, keyfile_digest(a.keyfile), a.recovery, to, params)
     now = int(time.time() * 1000)
-    if a.output:
-        jobs = [(a.output, [i for p in a.paths for i in collect(p)])]
-    else:
-        jobs = [(os.path.normpath(p) + ".enc", collect(p)) for p in a.paths]
-    for target, items in jobs:
-        with atomic(target, a.force) as f:
-            file_key = create(f, items, locks, suite, now, progress=bar(os.path.basename(target)))
-            if not a.no_verify:
-                check(f, file_key, locks)
-        print(target)
-    show_code(code)
+    jobs = [(a.output, a.paths)] if a.output else [(os.path.normpath(p) + ".enc", [p]) for p in a.paths]
+    batch, done = Batch(len(jobs), "cifrar"), 0
+    try:
+        for target, paths in jobs:
+            def work() -> None:
+                items = [i for p in paths for i in collect(p)]
+                with atomic(target, a.force) as f:
+                    file_key = create(f, items, locks, suite, now, progress=bar(os.path.basename(target)))
+                    if not a.no_verify:
+                        check(f, file_key, locks)
+                print(target)
+            done += batch.run(target, work)
+    finally:
+        if done:  # aunque otro falle, el código de los que ya están hechos hay que saberlo
+            show_code(code)
+    batch.end()
 
 
 def check(f: BinaryIO, file_key: bytes, locks: list[Lock]) -> None:
@@ -908,20 +954,6 @@ def load_mailbox(path: str, args) -> bytes:
     raise CipherError("MAILBOX", f"{path} no es el fichero de un buzón.")
 
 
-def sealed_in(paths: list[str]) -> list[str]:
-    """Cambia cada carpeta por los .enc que tenga dentro: así se recupera una copia entera."""
-    out = []
-    for p in paths:
-        if not os.path.isdir(p):
-            out.append(p)
-            continue
-        found = sorted(os.path.join(d, n) for d, _, names in os.walk(p) for n in names if n.lower().endswith(".enc"))
-        if not found:
-            raise CipherError("EMPTY", f"{p} no tiene ningún .enc dentro.")
-        out += found
-    return out
-
-
 class Opener:
     """Pide las claves una sola vez aunque se abran muchos ficheros."""
 
@@ -941,36 +973,130 @@ class Opener:
         return Container(f, self.pw, self.keyfile, legacy_text=legacy_text, masters=self.masters)
 
 
+INDEX = "indice.enc"  # el de la copia de una carpeta (docs/FORMATO.md)
+
+
+def sealed_in(paths: list[str], opener: Opener) -> list[str]:
+    """Cambia cada carpeta por los .enc que tenga dentro: así se recupera una copia entera."""
+    out = []
+    for p in paths:
+        if not os.path.isdir(p):
+            out.append(p)
+            continue
+        found = sorted(os.path.join(d, n) for d, _, names in os.walk(p) for n in names if n.lower().endswith(".enc"))
+        if not found:
+            raise CipherError("EMPTY", f"{p} no tiene ningún .enc dentro.")
+        if os.path.isfile(os.path.join(p, INDEX)):
+            learn(os.path.join(p, INDEX), opener)
+        out += found
+    return out
+
+
+def learn(index: str, opener: Opener) -> None:
+    """El índice de una copia guarda lo que sale de la clave: con eso se abren los demás sin repetir el cálculo, también
+    si se ha escrito el código de recuperación o si se cortó un cambio de clave."""
+    try:
+        with open(index, "rb") as f:
+            c = opener(f)
+            data = json.loads(b"".join(c.data(e) for e in c.entries if e.kind == "backup"))
+        for lk in data["locks"] + (data.get("before") or []):
+            k = lk["kdf"]
+            opener.masters[(Kdf(k["id"], k["p1"], k["p2"], k["p3"], bytes.fromhex(k["salt"])), 3)] = bytes.fromhex(lk["master"])
+    except (CipherError, ValueError, KeyError, TypeError) as e:
+        if getattr(e, "code", "") not in ("", "DAMAGED", "TRUNCATED", "HEADER", "NOT_CIPHER"):
+            raise
+        sys.stderr.write(f"{index} está dañado. No importa: cada fichero lleva dentro su nombre.\n")
+
+
+def older(paths: list[str], opener: Opener, batch: Batch) -> set[str]:
+    """De los .enc de una copia, los que son versiones anteriores de otro: el bueno es el que se cifró más tarde."""
+    latest: dict[str, tuple[int, str]] = {}
+    old = set()
+    for path in paths:
+        def work() -> None:
+            with open(path, "rb") as f:
+                c = opener(f)
+            if len(c.entries) != 1 or c.entries[0].kind:
+                return
+            name, this = c.entries[0].name, (c.created, path)
+            if name in latest:
+                old.add(min(this, latest[name])[1])
+            latest[name] = max(this, latest.get(name, this))
+        batch.run(path, work)
+    return old
+
+
+def dated(name: str, ms: int) -> str:
+    """«Viaje/foto.jpg» pasa a ser «Viaje/foto (2026-12-30 23.35).jpg»."""
+    stem, ext = os.path.splitext(name)
+    return stem + time.strftime(" (%Y-%m-%d %H.%M)", time.localtime(ms / 1000)) + ext
+
+
+def free_name(path: str) -> str:
+    stem, ext = os.path.splitext(path)
+    n = 2
+    while os.path.exists(path):
+        path, n = f"{stem} ({n}){ext}", n + 1
+    return path
+
+
 def cmd_decrypt(a) -> None:
     opener = Opener(a)
-    if any(os.path.isdir(p) for p in a.paths) and not a.output:
+    whole = any(os.path.isdir(p) for p in a.paths)
+    if whole and not a.output:
         raise CipherError("OUTPUT", "Di con -o en qué carpeta dejar lo que hay dentro.")
-    paths = sealed_in(a.paths)
+    paths = sealed_in(a.paths, opener)
+    batch = Batch(len(paths), "abrir")
+    old = older(paths, opener, batch) if whole else set()
+    bad = {p for p, _ in batch.failed}
+    there = 0
+    single = a.output and len(paths) == 1 and not whole and not os.path.isdir(a.output) and not a.output.endswith(("/", os.sep))
     for path in paths:
-        with open(path, "rb") as f:
-            c = opener(f)
-            folder = a.output or os.path.dirname(os.path.abspath(path))
-            single = a.output and len(paths) == 1 and not os.path.isdir(a.paths[0]) and len(c.entries) == 1 and not os.path.isdir(a.output) and not a.output.endswith(("/", os.sep))
-            for e in c.entries:
-                if e.kind == "backup":  # el índice de una copia: cada fichero lleva dentro su nombre y su carpeta
-                    continue
-                if e.kind not in ("", "note"):
-                    sys.stderr.write(f"{path} es la llave de un buzón: se usa con --mailbox, no hace falta sacarla.\n")
-                    continue
-                name = e.name or re.sub(r"(\.txt)?\.enc$", "", os.path.basename(path), flags=re.I) + ".txt"
-                target = a.output if single else os.path.join(folder, safe_path(name))
-                with atomic(target, a.force) as out:
-                    done, show = 0, bar(os.path.basename(target))
-                    for d in c.read(e):
-                        out.write(d)
-                        done += len(d)
-                        show(done, e.size)
-                if e.mtime:
-                    try:
-                        os.utime(target, (time.time(), e.mtime / 1000))
-                    except (OSError, OverflowError, ValueError):
-                        pass
-                print(target)
+        if path in bad:
+            continue
+
+        def work() -> None:
+            nonlocal there
+            with open(path, "rb") as f:
+                c = opener(f)
+                folder = a.output or os.path.dirname(os.path.abspath(path))
+                for e in c.entries:
+                    if e.kind == "backup":  # el índice de una copia: cada fichero lleva dentro su nombre y su carpeta
+                        continue
+                    if e.kind not in ("", "note"):
+                        sys.stderr.write(f"{path} es la llave de un buzón: se usa con --mailbox, no hace falta sacarla.\n")
+                        continue
+                    name = safe_path(e.name or re.sub(r"(\.txt)?\.enc$", "", os.path.basename(path), flags=re.I) + ".txt")
+                    target = a.output if single and len(c.entries) == 1 else os.path.join(folder, name)
+                    if path in old:
+                        target = free_name(os.path.join(folder, "Versiones anteriores", dated(name, e.mtime)))
+                    elif whole and not a.force and same_file(target, e):  # de una recuperación que se quedó a medias
+                        there += 1
+                        continue
+                    with atomic(target, a.force) as out:
+                        done, show = 0, bar(os.path.basename(target))
+                        for d in c.read(e):
+                            out.write(d)
+                            done += len(d)
+                            show(done, e.size)
+                    if e.mtime:
+                        try:
+                            os.utime(target, (time.time(), e.mtime / 1000))
+                        except (OSError, OverflowError, ValueError):
+                            pass
+                    print(target)
+        batch.run(path, work)
+    if there:
+        sys.stderr.write(f"{there} ya {'estaba' if there == 1 else 'estaban'}.\n")
+    batch.end()
+
+
+def same_file(path: str, e: Entry) -> bool:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    return bool(e.mtime) and st.st_size == e.size and abs(st.st_mtime * 1000 - e.mtime) < 2000
 
 
 def human(n: int) -> str:
@@ -983,41 +1109,78 @@ def human(n: int) -> str:
 
 def cmd_list(a) -> None:
     opener = Opener(a)
-    for path in sealed_in(a.paths):
-        with open(path, "rb") as f:
-            c = opener(f)
+    paths = sealed_in(a.paths, opener)
+    batch = Batch(len(paths), "abrir")
+    old = older(paths, opener, batch) if any(os.path.isdir(p) for p in a.paths) else set()
+    bad = {p for p, _ in batch.failed}
+    for path in paths:
+        def work() -> None:
+            with open(path, "rb") as f:
+                c = opener(f)
             when = time.strftime(", cifrado el %d/%m/%Y a las %H:%M", time.localtime(c.created / 1000)) if c.created else ""
-            print(f"{path}: sello {c.h.seal}{when}")
+            print(f"{path}: sello {c.h.seal}{when}{', versión anterior' if path in old else ''}")
             for e in c.entries:
                 print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', e.name) or {'backup': '(índice de una copia)', 'mailbox': '(llave de un buzón)'}.get(e.kind, '(texto)')}")
+        if path not in bad:
+            batch.run(path, work)
+    batch.end()
 
 
 def cmd_verify(a) -> None:
     opener = Opener(a)
-    for path in sealed_in(a.paths):
-        with open(path, "rb") as f:
-            opener(f).verify(bar(os.path.basename(path)))
+    paths = sealed_in(a.paths, opener)
+    batch = Batch(len(paths), "abrir")
+    for path in paths:
+        def work() -> None:
+            with open(path, "rb") as f:
+                opener(f).verify(bar(os.path.basename(path)))
             print(f"{path}: entero y sin cambios")
+        batch.run(path, work)
+    batch.end()
+
+
+def in_copy(path: str) -> bool:
+    """¿Está dentro de la copia de una carpeta?"""
+    folder = os.path.dirname(os.path.abspath(path))
+    while not os.path.isfile(os.path.join(folder, INDEX)):
+        if folder == os.path.dirname(folder):
+            return False
+        folder = os.path.dirname(folder)
+    return True
 
 
 def cmd_rekey(a) -> None:
     opener = Opener(a)
-    new = None
-    for path in a.paths:
-        # En este orden: al salir se cierra primero el original, y Windows ya deja sustituirlo
-        with atomic(path, force=True) as out, open(path, "rb") as f:
-            c = opener(f)
-            if c.h.version != 3:
-                raise CipherError("OLD", f"{path} usa el formato v{c.h.version}. Ábrelo con decrypt y vuelve a cifrarlo.")
-            if new is None:
-                pw = ask_password(a, confirm=True, prompt="Clave nueva: ", env="CIPHER_NEW_PASSWORD")
-                new = make_locks(a, pw, keyfile_digest(a.new_keyfile), a.recovery, [], LEVELS[a.level][1])
-            out.write(c.rekey(new[0]))
-            f.seek(c.h.length)
-            for d in iter(lambda: f.read(1 << 20), b""):
-                out.write(d)
-        print(f"{path}: clave cambiada")
-    show_code(new[1] if new else "")
+    batch = Batch(len(a.paths), "cambiar")
+    pw, code, locks, done = None, "", {}, 0
+    try:
+        for path in a.paths:
+            def work() -> None:
+                nonlocal pw, code
+                if in_copy(path):  # el índice dejaría de abrir los demás
+                    raise CipherError("COPY", "Es de la copia de una carpeta. Su clave se cambia entera desde la aplicación: «Copias», «Cambiar la clave».")
+                # En este orden: al salir se cierra primero el original, y Windows ya deja sustituirlo
+                with atomic(path, force=True) as out, open(path, "rb") as f:
+                    c = opener(f)
+                    if c.h.version != 3:
+                        raise CipherError("OLD", f"Usa el formato v{c.h.version}. Ábrelo con decrypt y vuelve a cifrarlo.")
+                    if any(s.keyfile for s in c.h.slots) and not a.new_keyfile:
+                        sys.stderr.write(f"{path}: ya no hará falta el fichero llave. Para seguir pidiéndolo, usa --new-keyfile.\n")
+                    if pw is None:
+                        pw = ask_password(a, confirm=True, prompt="Clave nueva: ", env="CIPHER_NEW_PASSWORD")
+                    level = a.level or ("maximo" if c.h.suite == SUITE_DOUBLE else "alto")  # el que ya tenía
+                    if level not in locks:
+                        locks[level], code = make_locks(a, pw, keyfile_digest(a.new_keyfile), code or a.recovery, [], LEVELS[level][1])
+                    out.write(c.rekey(locks[level]))
+                    f.seek(c.h.length)
+                    for d in iter(lambda: f.read(1 << 20), b""):
+                        out.write(d)
+                print(f"{path}: clave cambiada")
+            done += batch.run(path, work)
+    finally:
+        if done:
+            show_code(code)
+    batch.end()
 
 
 def cmd_inspect(a) -> None:
@@ -1160,7 +1323,7 @@ def run(argv: list[str]) -> int:
     reading(order("verify", "comprobar", cmd_verify, "Comprobar que un .enc está entero y sin cambios."))
     p = order("rekey", "cambiar-clave", cmd_rekey, "Cambiar la clave de un .enc sin volver a cifrarlo.")
     reading(p)
-    p.add_argument("--level", choices=LEVELS, default="alto", help=argparse.SUPPRESS)
+    p.add_argument("--level", choices=LEVELS, help=argparse.SUPPRESS)
     p.add_argument("--recovery", action="store_true", help="crear también un código de recuperación")
     p.add_argument("--new-keyfile", help="fichero llave para la clave nueva")
     p.add_argument("--new-password-file", help="leer la clave nueva de un fichero")

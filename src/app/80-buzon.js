@@ -89,7 +89,8 @@ function renderBoxes() {
   }
 
   main.append(el('div', null, el('h2', { id: 't-buzon', tabindex: '-1', text: 'Un buzón para recibir' }),
-    el('p', { class: 'entrada', text: 'Sirve para que otras personas te manden cosas cifradas sin tener que acordar una clave. Como en un buzón de la calle, cualquiera puede echar algo; solo tú lo abres.' })));
+    el('p', { class: 'entrada', text: 'Sirve para que otras personas te manden cosas cifradas sin tener que acordar una clave. Como en un buzón de la calle, cualquiera puede echar algo; solo tú lo abres. Para guardar tus propias cosas no hace falta.' })),
+  block(el('h3', { text: 'Por ejemplo, con tu gestoría' }), el('ol', { class: 'pasos' }, ['Creas tu buzón, y Cipher te da un enlace.', 'Se lo mandas a la gestoría por correo. No es secreto.', 'Ellos abren el enlace, eligen el documento y te devuelven el fichero cifrado que les sale.', 'Lo abres con el fichero de tu buzón y su clave. Nadie más puede.'].map((t) => el('li', { text: t })))));
   if (saved.length) {
     main.append(block(el('h3', { text: 'En este navegador' }), el('ul', { class: 'lista' }, saved.map((b) => el('li', null, Seal.of(C.unhex(b.id), 1, 'mini'), el('div', { class: 'nombre' }, el('span', { text: 'Buzón de ' + b.name })),
       button('Abrir', () => askMailbox(new Blob([C.fromBase64(b.data)]), b.name), { class: 'b chico' }),

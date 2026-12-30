@@ -226,7 +226,8 @@ def main() -> int:
     r = js({"do": "text", "path": T("fz")})[0]
     ok("mensajes: se encuentran dentro de un correo, citados, en un enlace o en Base64", all(r["ok"]) and all(r["no"]), str(r))
     ok("mensajes: cipher.py lee los mismos", all(C.find_message(t) == open(T("fz"), "rb").read() for t in (r["armor"], "Hola\n" + r["armor"] + "\nadiós", "\r\n".join("> " + x for x in r["armor"].split("\n")))) and C.armor(open(T("fz"), "rb").read()) == r["armor"])
-    names = {"../../etc/passwd": "etc/passwd", "a\u202egpj.exe": "agpj.exe", "C:\\Windows\\x.txt": "C_/Windows/x.txt", "con.txt": "_con.txt", "...": "sin nombre", "": "sin nombre", "a/./b//c.": "a/b/c", "x\u200b.pdf": "x.pdf"}
+    names = {"../../etc/passwd": "etc/passwd", "a\u202egpj.exe": "agpj.exe", "C:\\Windows\\x.txt": "C_/Windows/x.txt", "con.txt": "_con.txt", "...": "sin nombre", "": "sin nombre", "a/./b//c.": "a/b/c", "x\u200b.pdf": "x.pdf",
+             ".git/.env": ".git/.env", " a. ": "a", "y" * 300 + ".jpeg": "y" * 235 + ".jpeg", "👨\u200d👩\u200d👧.jpg": "👨\u200d👩\u200d👧.jpg"}
     ok("los nombres recibidos no pueden salirse de la carpeta ni disfrazarse", all(C.safe_path(k).replace(os.sep, "/") == v for k, v in names.items()), str({k: C.safe_path(k) for k in names}))
     for native in (False, True):
         r = js({"do": "selftest"}, sin_nativo=native)[0]
