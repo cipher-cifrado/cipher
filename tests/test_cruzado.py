@@ -104,7 +104,7 @@ def main() -> int:
     r = js({"do": "open", "path": T("j1False"), "password": PW}, {"do": "open", "path": T("j1False"), "password": PW + " ", "keyfile": kf},
            {"do": "open", "path": T("j1False"), "password": code.replace("0", "o").replace("1", "l").lower()}, {"do": "inspect", "path": T("j1False")})
     ok("la aplicación distingue los mismos casos", [r[0].get("error"), r[1].get("error"), r[2].get("openedWith")] == ["KEYFILE_REQUIRED", "BAD_KEY_OR_KEYFILE", "recovery"], str(r))
-    ok("y sabe lo que hará falta sin tener la clave", r[3]["keyfile"] == "a veces" and r[3]["recovery"] and r[3]["kdfs"] == 1, str(r[3]))
+    ok("y sabe lo que hará falta sin tener la clave", r[3]["keyfile"] == "a veces" and r[3]["recovery"] and r[3]["kdfs"] == 2, str(r[3]))
 
     # ---------------------------------------------------------------- niveles reales
     data = os.urandom(200000)

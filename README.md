@@ -1,109 +1,105 @@
 # Cipher
 
-Cifra **textos y ficheros** con el nivel más alto disponible en un navegador, en **un único archivo HTML**.
-Se abre con doble clic, funciona **sin conexión a internet y sin servidor**, y nada sale de tu equipo.
+Cifra mensajes y ficheros sin que salgan de tu equipo. Es una sola página: no hay cuentas, ni servidores, ni nada que instalar.
 
-### ⬇️ [Descargar la última versión](https://github.com/rkarillo-tech/cipher/releases/latest/download/cipher.html) · [Abrir en el navegador](https://rkarillo-tech.github.io/cipher/)
+### [Abrir Cipher](https://rkarillo-tech.github.io/cipher/)  o  [descargarlo](https://github.com/rkarillo-tech/cipher/releases/latest/download/cipher.html) y usarlo sin conexión
 
-> Guarda el archivo donde quieras y ábrelo con Chrome, Edge, Firefox o Safari. No hay que instalar nada.
-> Todas las versiones están en [Releases](https://github.com/rkarillo-tech/cipher/releases).
-
-## Qué hace
-
-| | |
-| --- | --- |
-| **Cifrado** | AES-256-GCM autenticado, por bloques de 1 MiB: detecta cualquier byte alterado, bloques reordenados o ficheros recortados |
-| **Clave** | Derivada con Argon2id (64 MiB, resistente a GPU), con aviso inmediato si es incorrecta |
-| **Texto** | Devuelve un bloque `-----BEGIN CIPHER MESSAGE-----` para pegar en un correo, una nota o un chat |
-| **Ficheros** | Cualquier tipo y tamaño, varios a la vez; el nombre original viaja cifrado y se restaura al descifrar |
-| **Ayudas** | Generador de frases seguras, medidor de fortaleza, fichero llave opcional como segundo factor |
-| **Privacidad** | Sin red (lo impide la propia página), bloqueo por inactividad, limpieza del portapapeles |
-| **Fiabilidad** | Autotest criptográfico en cada arranque e implementación independiente en Python |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/cifrado-uv.png">
+  <img src="docs/capturas/cifrado.png" alt="Cipher después de cifrar unos ficheros: el nombre para guardarlos, la clave y su sello, una roseta de líneas finas como las de un billete">
+</picture>
 
 ## Cómo se usa
 
-1. **Texto** o **Ficheros**: elige qué vas a cifrar. Puedes soltar ficheros en cualquier parte de la página.
-2. **Encriptar / Desencriptar** se elige solo al detectar lo que pegas o arrastras.
-3. Escribe la **clave** (dos veces al cifrar) o pulsa **Generar frase segura**.
-4. Pulsa el botón. Obtendrás el bloque de texto o el fichero `.enc`.
+1. **Escribe, pega o suelta** lo que quieras cifrar: un texto, ficheros, carpetas enteras.
+2. **Ponle una clave**, o deja que Cipher cree una frase de seis palabras al azar.
+3. Pulsa **Cifrar** y guarda el resultado.
 
-Para descifrar, pega el bloque o arrastra el `.enc`, escribe la misma clave y pulsa **Desencriptar**.
+Para abrirlo, suelta o pega ahí mismo lo cifrado y escribe la clave. Cipher se da cuenta solo de lo que tiene que hacer.
 
-## Qué tienes que guardar
+## Qué hay que guardar
 
-| Imprescindible | No hace falta recordar |
+- **La clave.** Sin ella no se puede abrir, y nadie puede recuperarla.
+- **Lo cifrado:** el fichero `.enc` o el mensaje.
+- **El fichero llave,** solo si usaste uno, sin ningún cambio.
+
+Nada más. Las opciones, los nombres originales y las fechas van dentro. Si te preocupa olvidar la clave, activa el **código de recuperación** o imprime la **hoja de recuperación** al terminar.
+
+## Mandárselo a alguien
+
+| Qué | Cómo |
 | --- | --- |
-| La **clave** | Algoritmo, perfil y parámetros (van dentro del fichero) |
-| El **fichero llave**, sin modificar, si usaste uno | El nombre original del fichero |
-| El **.enc** o el bloque cifrado | Las opciones de sesión |
+| Un texto | **Copiar enlace** o **Código QR**. Quien lo abra solo tiene que escribir la clave. |
+| Ficheros, a alguien sin Cipher | **Crear un sobre**: un HTML que se abre con doble clic y pide la clave. |
+| Ficheros, a alguien con Cipher | El `.enc` tal cual. |
+| Que te lo manden a ti | Crea un **buzón** y reparte su enlace. Cualquiera puede cifrarte algo sin acordar ninguna clave, y solo tú lo abres. |
 
-**Sin la clave (y el fichero llave, si lo usaste) los datos son irrecuperables.** No existe «olvidé mi contraseña».
-Un fichero llave deja de servir si cambia un solo byte: no lo edites ni lo envíes por apps que recompriman fotos.
+La clave, siempre por otro camino. Si va en el mismo mensaje, no protege nada.
+
+## Qué protección da
+
+- **AES-256-GCM**, y en el nivel máximo, además, **ChaCha20-Poly1305** por encima con otra clave.
+- **Argon2id** con 256 MiB de memoria por intento: probar claves en masa sale carísimo.
+- **X25519 y ML-KEM-768** combinados en los buzones, preparados para ordenadores cuánticos.
+- Se detecta **cualquier cambio**: un solo bit alterado, trozos movidos o un fichero cortado.
+- Los nombres, las fechas, cuántos ficheros hay y el tamaño exacto **no se ven**.
+- La página **no puede conectarse a nada**, aunque alguien lograra colar código en ella.
+- Después de cifrar, **vuelve a abrir el resultado** para comprobar que está bien.
+- Hay **dos implementaciones independientes** (el navegador y `cipher.py`) que se comprueban entre sí.
+
+De qué no protege, y por qué cada cosa es como es: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). El formato completo: [docs/FORMATO.md](docs/FORMATO.md).
 
 ## Preguntas frecuentes
 
-**¿Necesito internet?** No. Solo para descargar el archivo la primera vez.
+**¿Se puede instalar?** Sí. En la web, con Chrome o Edge, elige «Instalar»: queda con su icono, funciona sin conexión y abre los `.enc` con doble clic. En el móvil también aparece en el menú «Compartir». Y si prefieres un solo fichero, descarga `cipher.html` y guárdalo donde quieras.
 
-**¿Necesito Python?** No. `cipher.py` es opcional: sirve para cifrar desde la terminal y como plan B para
-descifrar sin navegador. Guárdalo junto a tus copias cifradas.
+**¿Abre lo que cifré con versiones anteriores?** Sí, todo. Al revés no: lo cifrado con la 2.0 no se abre con la 1.0. Si guardaste copias de `cipher.html` en otros sitios, actualízalas. Lo nuevo está en [CAMBIOS.md](CAMBIOS.md).
 
-**¿Funciona en el móvil?** Sí. Con ficheros muy grandes el límite lo marca la memoria del dispositivo.
+**¿Hay límite de tamaño?** En la práctica, no con Chrome y Edge de escritorio, que escriben directamente en el disco. En los demás navegadores depende de la memoria: varios GB en un ordenador y unos cientos de MB en un móvil.
 
-**¿Puedo abrir lo cifrado con versiones anteriores?** Esta versión abre también el formato v1.
+**¿Qué son esos dibujos?** Cada cosa cifrada lleva su sello, una roseta como las de los billetes que sale de su identificador. Si dos personas ven el mismo, tienen el mismo fichero.
 
-**¿Puedo usarlo, modificarlo o compartirlo?** Sí, con licencia MIT (ver abajo).
+**¿Y si un día no existe esta aplicación?** Guarda `cipher.py` junto a tus copias. Con Python abre lo mismo.
 
-**¿Hay soporte?** Es un proyecto personal que se comparte tal cual, sin garantía.
+## Desde la terminal
 
-## Línea de comandos (opcional)
+`cipher.py` hace lo mismo que la página y solo necesita `pip install cryptography`. En Windows hay también un ejecutable que no necesita Python, en [Releases](https://github.com/rkarillo-tech/cipher/releases).
 
 ```bash
-pip install cryptography argon2-cffi
-
-python3 cipher.py encrypt informe.pdf              # → informe.pdf.enc
-python3 cipher.py decrypt informe.pdf.enc          # → informe.pdf
-python3 cipher.py encrypt *.jpg --keyfile llave.png --profile max
-echo "secreto" | python3 cipher.py text-encrypt > mensaje.txt
-python3 cipher.py text-decrypt < mensaje.txt
-python3 cipher.py inspect informe.pdf.enc
+python3 cipher.py encrypt informe.pdf                      # informe.pdf.enc
+python3 cipher.py encrypt Fotos notas.txt -o copia.enc     # todo junto
+python3 cipher.py decrypt copia.enc -o salida
+python3 cipher.py list copia.enc                           # qué hay dentro
+python3 cipher.py verify *.enc                             # ¿siguen enteros?
+python3 cipher.py rekey copia.enc                          # cambiar la clave
+echo "secreto" | python3 cipher.py text-encrypt
+python3 cipher.py mailbox-new "Mi nombre"                  # crear un buzón
 ```
 
-La clave se pide por teclado; para scripts, usa `CIPHER_PASSWORD` o `--password-file`.
+La clave se pide por teclado. Para programarlo, usa la variable `CIPHER_PASSWORD` o `--password-file`.
 
 ## Licencia
 
-[MIT](LICENSE) © 2026 Rafael Karino Arillo ([rkarillo-tech](https://github.com/rkarillo-tech)).
-Puedes usarlo, copiarlo, modificarlo y distribuirlo libremente, manteniendo el aviso de autoría.
-Componentes de terceros incluidos: ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
----
+[MIT](LICENSE) © 2026 Rafael Karino Arillo ([rkarillo-tech](https://github.com/rkarillo-tech)). Puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales, si conservas el aviso. Es un proyecto personal y se ofrece tal cual, sin garantía. Lleva dentro el trabajo de otras personas: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Para desarrolladores
 
-El HTML se genera a partir de `src/` y `vendor/` con un script sin dependencias.
-La especificación completa del formato y del diseño criptográfico está en [docs/FORMATO.md](docs/FORMATO.md).
-
 ```
-build.py              Une las piezas en cipher.html, añade versión y aviso, y calcula la CSP
-VERSION               Número de versión
-cipher.py             Implementación de referencia en Python (CLI), compatible byte a byte
-src/template.html     Plantilla con estilos y marcadores {{...}}
-src/engine.js         Motor criptográfico (formato v2, lectura v1, autotest)
-src/worker.js         Bucle del Web Worker con control de flujo
-src/app.js            Interfaz
-src/kat.json          Vectores de prueba conocidos (generados con tools/gen_kat.py)
-vendor/               Argon2id (hash-wasm), fuentes y lista de palabras EFF, con sus licencias
-assets/               Icono (icon.svg y sus PNG, generados con tools/gen_icons.py)
-tests/                Pruebas de la CLI y de extremo a extremo con Playwright
+build.py           une src/ y vendor/ en cipher.html e index.html, sin dependencias y siempre con los mismos bytes
+cipher.py          segunda implementación y herramienta de terminal
+src/engine.js      motor: formato v3 y lectura de v1 y v2
+src/worker.js      el motor en segundo plano
+src/guilloche.js   los sellos
+src/comun/         piezas que comparten la aplicación y los sobres
+src/app/           la aplicación, por orden de carga
+src/sobre/         la pantalla de los sobres
+src/web.js, sw.js, manifest.webmanifest   solo para la versión de la web
+vendor/            bibliotecas, letra y listas, con sus licencias (se regeneran con tools/)
+tests/             pruebas del formato, de la terminal y de la aplicación en tres navegadores
 ```
-
-**Principios:** un solo archivo y cero conexiones; CSP generada al construir (`connect-src 'none'` y solo
-los scripts propios, identificados por su huella SHA-256); claves no extraíbles en Web Crypto; nada se
-entrega si la verificación falla; dos implementaciones independientes que se comprueban entre sí.
 
 ```bash
-python3 build.py                                   # genera cipher.html
-python3 -m pip install playwright cryptography argon2-cffi
-python3 -m playwright install chromium
-tests/run_all.sh                                   # todas las pruebas
+python3 build.py
+pip install cryptography playwright && playwright install
+tests/todo.sh                    # o tests/todo.sh firefox webkit
 ```

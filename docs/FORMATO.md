@@ -1,265 +1,198 @@
-# Cipher — Documentación técnica
+# El formato de Cipher
 
-> Cifrado autenticado AES-256-GCM con derivación Argon2id, por bloques, 100 % local.
-> Se distribuye como `cipher.html` (aplicación de un solo fichero, ~300 KB, sin red) y
-> `cipher.py` (implementación de referencia en Python, compatible byte a byte).
+Todo lo que hace falta para escribir otro programa que abra lo mismo. Hay dos implementaciones independientes de este documento: `src/engine.js` (JavaScript) y `cipher.py` (Python). `tests/test_cruzado.py` comprueba que cada una abre lo que escribe la otra.
 
-**Versión del formato:** `BCPH v2` (lee también `v1`)
+Cipher escribe el formato **v3** y abre **v1**, **v2** y **v3**.
 
----
+- [Idea general](#idea-general)
+- [El fichero v3](#el-fichero-v3)
+- [Cerraduras](#cerraduras)
+- [Contenido](#contenido)
+- [Cómo abrirlo, paso a paso](#cómo-abrirlo-paso-a-paso)
+- [Mensajes, enlaces, sobres y buzones](#mensajes-enlaces-sobres-y-buzones)
+- [Formatos anteriores](#formatos-anteriores)
 
-## 1. Qué cambia respecto al formato v1
+## Idea general
 
-| Área | v1 | v2 |
-|---|---|---|
-| Derivación de clave | PBKDF2-SHA256, 600 000 iter. | **Argon2id** 64 MiB · t=3 · p=4 (perfiles Máximo y Compatible) |
-| Clave incorrecta | indistinguible de datos corruptos | **detectada al instante** por compromiso HMAC en la cabecera |
-| Cabecera | sin autenticar (solo indirectamente) | **autenticada**: va como AAD en cada bloque y firmada por HMAC |
-| Ficheros grandes | todo en memoria, un único bloque GCM | **bloques de 1 MiB** con nonce contador + marca de último bloque |
-| Integridad parcial | — | detecta bloques alterados, **reordenados o truncados** |
-| Metadatos | nombre empaquetado | nombre, tipo MIME, fecha y tamaño **cifrados** y autenticados |
-| Segundo factor | — | **fichero llave** opcional mezclado vía HKDF |
-| Contraseña | bytes tal cual | normalizada **Unicode NFC** (misma clave en Mac, Windows, móvil) |
-| Ejecución | hilo principal (la UI se congela) | **Web Worker** con progreso, velocidad, ETA y cancelación |
-| Red | Google Fonts en runtime | **cero red**: fuentes embebidas y CSP `connect-src 'none'` |
-| Inyección de código | sin CSP | **CSP por hashes**: solo ejecuta los 3 scripts exactos del fichero |
-| Verificación | — | **autotest** con 8 vectores conocidos en cada arranque |
-| Recuperación sin navegador | — | **cipher.py** (CLI) descifra v1 y v2 |
-
----
-
-## 2. Modelo de amenazas
-
-**Protege frente a:** quien obtenga el `.enc` o el bloque de texto (nube, correo, USB perdido); manipulación de cualquier byte, bloque o cabecera; truncado y reordenación de bloques; ataques de diccionario masivos (Argon2id obliga a gastar 64 MiB de RAM por intento, lo que hunde el rendimiento de GPU y ASIC); que la página filtre datos por red (CSP lo impide incluso si hubiera un fallo en el código).
-
-**No protege frente a:** contraseñas débiles (el medidor avisa y exige doble confirmación por debajo de ~45 bits); un equipo comprometido (keylogger, extensión maliciosa con acceso a la página); metadatos visibles fuera del cifrado (existencia, tamaño aproximado, fechas del sistema de ficheros); pérdida de la clave o del fichero llave — irrecuperable por diseño.
-
-**Cuántica:** AES-256 conserva ~128 bits efectivos frente a Grover. No hay criptografía asimétrica en el formato, así que Shor no aplica.
-
----
-
-## 3. Diseño criptográfico
-
-### 3.1 Derivación
+Cada fichero tiene una **clave interna** de 256 bits al azar, que es la que cifra el contenido. Lo que escribe la persona no cifra el contenido: abre una **cerradura** que guarda esa clave interna. Un fichero puede tener varias cerraduras (la clave, un código de recuperación, un buzón), y se pueden cambiar sin volver a cifrar el contenido.
 
 ```
-pw      = UTF-8( NFC(contraseña) )
-ikm     = Argon2id(pw, sal, m, t, p, 32 B)      ó   PBKDF2-HMAC-SHA256(pw, sal, iter, 32 B)
-hsalt   = SHA-256(fichero llave)  si hay llave,  si no  sal
-k_enc   = HKDF-SHA256(ikm, salt=hsalt, info="CIPHER-v2/enc",    32 B)   → AES-256-GCM
-k_comm  = HKDF-SHA256(ikm, salt=hsalt, info="CIPHER-v2/commit", 32 B)   → HMAC-SHA256
-commit  = HMAC-SHA256(k_comm, cabecera[0:40])
+preámbulo · cerraduras · firma │ bloque 0 │ bloque 1 │ … │ último bloque
+└──────────── cabecera ────────┘ └──────────── contenido ──────────────┘
 ```
 
-Las claves de Web Crypto se crean con `extractable = false` y los buffers intermedios (`pw`, `ikm`) se sobrescriben con ceros en cuanto dejan de usarse.
+Convenciones: los enteros van en *little-endian* salvo que se diga otra cosa; `‖` es concatenar; los tamaños, en bytes. `HKDF(ikm, sal, info, n)` es HKDF-SHA-256. La cadena `info` es siempre `"CIPHER-v3/" ‖ etiqueta ‖ 0x00 ‖ bytes extra`.
 
-| Perfil | KDF | Parámetros | Uso |
-|---|---|---|---|
-| Equilibrado (defecto) | Argon2id | 64 MiB · t=3 · p=4 | Segunda recomendación de RFC 9106 |
-| Máximo | Argon2id | 256 MiB · t=4 · p=4 | Datos muy sensibles; varios segundos |
-| Compatible | PBKDF2-SHA256 | 600 000 iter. | Navegadores sin WebAssembly (OWASP 2023) |
+## El fichero v3
 
-Argon2id procede de `hash-wasm` 4.12 (MIT), embebido. Su salida se verifica en cada arranque contra `argon2-cffi` (implementación C de referencia).
+### Cabecera
 
-### 3.2 Compromiso de clave
+| Posición | Tamaño | Campo | |
+| ---: | ---: | --- | --- |
+| 0 | 4 | marca | `42 43 50 48`, «BCPH» |
+| 4 | 1 | versión | `3` |
+| 5 | 1 | conjunto | `1` o `2` (abajo) |
+| 6 | 1 | tamaño de bloque | exponente de 2, de 16 a 24. Cipher escribe `20`: 1 MiB |
+| 7 | 1 | reservado | `0` |
+| 8 | 16 | identificador | al azar. Es público y de él sale el sello |
+| 24 | 2 | tamaño del área de cerraduras | |
+| 26 | 1 | cuántas cerraduras | al menos una |
+| 27 | … | cerraduras | cada una: tipo (1), tamaño (2) y cuerpo |
+| … | 32 | firma | HMAC-SHA-256 de todo lo anterior |
 
-AES-GCM no es *key-committing*: con esfuerzo se puede construir un texto cifrado que descifre bajo dos claves distintas. El HMAC de compromiso ata la cabecera a una única clave, y además permite responder «clave incorrecta» antes de tocar los datos — sin ambigüedad con «datos corruptos».
+Los primeros 24 bytes son el **preámbulo**. No cambian nunca y van como datos asociados (AAD) en todo lo que se cifra, así que ningún bloque sirve en otro fichero ni con otro conjunto.
 
-### 3.3 Cifrado por bloques (construcción tipo STREAM)
+La firma usa la clave `HKDF(clave interna, identificador, "header", 32)`. Además de detectar cambios en la cabecera, ata el fichero a una sola clave interna: AES-GCM por sí solo no lo garantiza, y sin esto se podría fabricar un fichero que mostrase cosas distintas con dos claves distintas.
 
-Contenido dividido en bloques de 2^`chunk_log2` bytes (1 MiB por defecto). Cada bloque se cifra con AES-256-GCM y:
+### Conjuntos de cifrado
 
-```
-nonce(i) = prefijo(7 B aleatorios) ‖ uint32_BE(i) ‖ marca(1 B)
-           marca = 0x02 metadatos (i = 0) · 0x00 bloque intermedio · 0x01 último bloque
-AAD      = cabecera completa (72 B)
-```
+| | Cifrado | Clave | Añade |
+| ---: | --- | ---: | ---: |
+| `1` | AES-256-GCM | 32 | 16 |
+| `2` | AES-256-GCM y, sobre su resultado, ChaCha20-Poly1305 | 64 | 32 |
 
-Consecuencias: alterar un bloque rompe su etiqueta; intercambiar bloques rompe el contador; cortar el fichero en una frontera de bloque deja como «último» un bloque cifrado con marca 0x00 y su etiqueta falla. Un fichero vacío produce un único bloque final de 16 B. Prefijo de 56 bits + contador de 32 bits por fichero, con sal nueva cada vez: sin reutilización de nonce en la práctica.
+En el conjunto 2, los 32 primeros bytes de la clave son para AES y los otros 32 para ChaCha20. Los dos usan el mismo nonce y los mismos datos asociados. Para leer el contenido habría que romper los dos.
 
----
+## Cerraduras
 
-## 4. Formato del fichero
+Un tipo que no se conozca se salta: puede ser de una versión posterior, y quizá otra cerradura sí sirva.
 
-### 4.1 Cabecera (72 bytes)
+### Tipo 1: clave
 
-| Offset | Long. | Campo | Notas |
-|--:|--:|---|---|
-| 0 | 4 | magic | `42 43 50 48` = `"BCPH"` |
-| 4 | 1 | versión | `0x02` |
-| 5 | 1 | flags | bit 0 = requiere fichero llave; resto debe ser 0 |
-| 6 | 1 | KDF | `1` PBKDF2-SHA256 · `2` Argon2id |
-| 7 | 4 | p1 (u32 LE) | Argon2id: memoria en KiB · PBKDF2: iteraciones |
-| 11 | 4 | p2 (u32 LE) | Argon2id: iteraciones t · PBKDF2: 0 |
-| 15 | 1 | p3 | Argon2id: paralelismo p · PBKDF2: 0 |
-| 16 | 1 | chunk_log2 | 12…24 (20 = 1 MiB) |
-| 17 | 16 | sal | aleatoria |
-| 33 | 7 | prefijo de nonce | aleatorio |
-| 40 | 32 | compromiso | HMAC-SHA256(k_comm, bytes 0–39) |
-
-### 4.2 Cuerpo
-
-```
-uint32_LE  longitud del bloque de metadatos cifrado (L)
-L bytes    AES-GCM(k_enc, nonce(0, 0x02), JSON metadatos, AAD=cabecera)
-n bloques  AES-GCM(k_enc, nonce(i, marca), contenido, AAD=cabecera)    i = 1…n
-```
-
-Metadatos (JSON UTF-8, cifrado): texto `{"t":"text","s":tamaño}`; fichero `{"t":"file","n":nombre,"m":mime,"d":fecha_ms,"s":tamaño}`. El tamaño se comprueba al final del descifrado.
-
-**Sobrecoste:** 72 + 4 + metadatos (~60–250 B) + 16 B por MiB. Un fichero de 200 MB crece ≈ 3 KB.
-
-### 4.3 Texto
-
-El blob binario se codifica en Base64 con armadura:
+| Tamaño | Campo | |
+| ---: | --- | --- |
+| 1 | marcas | bit 0: exige fichero llave. Bit 1: es un código de recuperación. El resto, 0 |
+| 1 | derivación | `1` PBKDF2-HMAC-SHA-256, `2` Argon2id (versión 0x13) |
+| 4 | p1 | Argon2id: memoria en KiB. PBKDF2: iteraciones |
+| 4 | p2 | Argon2id: pasadas. PBKDF2: 0 |
+| 1 | p3 | Argon2id: carriles. PBKDF2: 0 |
+| 16 | sal de la derivación | se repite si varias cerraduras comparten derivación |
+| 16 | sal de la cerradura | siempre distinta |
+| 48 o 64 | clave interna, cifrada | según el conjunto |
 
 ```
------BEGIN CIPHER MESSAGE-----
-QkNQSAIAAgAAAQADAAAABBSS…   (líneas de 64 caracteres)
------END CIPHER MESSAGE-----
+base     = Argon2id(clave en bytes, sal de la derivación, p1, p2, p3, 32)
+secreto  = base                           o   base ‖ SHA-256(fichero llave)
+k        = HKDF(secreto, sal de la cerradura, "password" + conjunto + marcas, 32 o 64)
+cifrada  = cifrar(k, nonce = 12 ceros, AAD = preámbulo, clave interna)
 ```
 
-Al pegarlo, la aplicación lo reconoce, muestra sus parámetros y pasa sola a «Desencriptar».
+El nonce puede ser cero porque cada `k` se usa una sola vez.
 
-### 4.4 Validación al abrir
+**De la clave escrita a bytes.** Si, quitando espacios, guiones y puntos, y pasando `I` y `L` a `1` y `O` a `0`, es un código de recuperación válido, se usa su forma normal (mayúsculas, en grupos de cinco con guiones). Si no, el texto en UTF-8 normalizado a NFC, para que las tildes den los mismos bytes en Windows, Mac y móvil.
 
-Antes de derivar la clave se rechaza: magic distinto, versión desconocida, flags desconocidos, Argon2id fuera de 8 MiB–1 GiB / t 1–20 / p 1–16, PBKDF2 fuera de 100 000–10 M, bloque fuera de 4 KiB–16 MiB. Así un fichero malicioso no puede bloquear el equipo pidiendo parámetros absurdos.
+**Código de recuperación.** 24 símbolos al azar (120 bits) y uno de control, del alfabeto `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. El de control es Luhn en base 32: recorriendo los 24 de derecha a izquierda se duplica uno sí y uno no, empezando por el último; se suman cociente y resto entre 32 de cada uno, y el control es `(32 − suma mod 32) mod 32`.
 
-### 4.5 Compatibilidad v1
+**Parámetros que escribe Cipher:**
 
-`BCPH` + `0x01` + iter (u32 LE) + sal (16) + IV (12) + un único AES-GCM sin AAD; clave PBKDF2 sin normalización NFC; en ficheros, nombre empaquetado como `u16 LE longitud ‖ nombre ‖ contenido`. Solo lectura: todo lo nuevo se cifra en v2.
+| | Conjunto | Memoria | Pasadas | Carriles |
+| --- | ---: | ---: | ---: | ---: |
+| Normal | 1 | 256 MiB | 3 | 1 |
+| Nivel máximo | 2 | 512 MiB | 4 | 1 |
+| Código de recuperación | el del fichero | 8 MiB | 1 | 1 |
 
----
+El código de recuperación no necesita un paso caro: nadie puede probar 2¹²⁰ códigos.
 
-## 5. Errores (y qué significan)
+**Límites al leer.** Fuera de ellos se rechaza el fichero, para que uno malicioso no pueda agotar el equipo: Argon2id, de 8 MiB a 2 GiB, de 1 a 20 pasadas, de 1 a 16 carriles y memoria × pasadas de 16 GiB como mucho; PBKDF2, de 100 000 a 10 millones de iteraciones.
 
-| Mensaje | Causa |
-|---|---|
-| Clave incorrecta (o cabecera manipulada) | El HMAC de compromiso no coincide. Los datos no se han tocado. |
-| Clave o fichero llave incorrectos | Igual, en un blob que exige llave. |
-| Falta el fichero llave | El flag de llave está activo y no se ha aportado. |
-| Bloque i/n alterado, reordenado o truncado | La clave es buena pero ese bloque no es auténtico. |
-| Metadatos alterados o corruptos | Falla el bloque 0. |
-| Blob truncado / bloque final truncado | Faltan bytes al final. |
-| Parámetros … fuera de rango / versión no soportada | Cabecera inválida o de una versión futura. |
+### Tipo 2: buzón
 
-En cualquier error **no se entrega nada**: en memoria se descartan los bloques; en modo carpeta se aborta el fichero temporal y se borra.
-
----
-
-## 6. La aplicación (`cipher.html`)
-
-### 6.1 Uso
-
-1. Elige **Texto** o **Ficheros**. Soltar ficheros en cualquier parte de la página los añade.
-2. **Encriptar / Desencriptar** se elige solo al detectar el contenido (puedes cambiarlo).
-3. Clave + confirmación. **Generar frase segura** propone 7 palabras de la lista EFF (≈ 90 bits; ajustable de 5 a 12).
-4. Opcional: **fichero llave** (muestra su huella SHA-256 para que puedas comprobar que es el mismo).
-5. **Encriptar** (o Ctrl/⌘ + Enter). Esc o **Cancelar** detiene la operación.
-
-### 6.2 Funciones
-
-- **Lotes:** varios ficheros a la vez; cada uno con su barra, resultado o motivo de error; «Descargar todo».
-- **Guardar en carpeta** (Chrome/Edge escritorio): escribe por bloques directamente en disco — sin límite práctico de tamaño. Los ficheros solo se confirman al terminar y verificarse.
-- **Inspector:** muestra versión, KDF y si hace falta llave antes de descifrar.
-- **Medidor de entropía** consciente de palabras de diccionario, patrones `Palabra123!`, años y secuencias. Bloqueo suave por debajo de 45 bits.
-- **Bloquear** (botón) y **bloqueo automático** por inactividad (2/5/10/30 min): borra claves, llave, textos, resultados y URLs de descarga.
-- **Portapapeles:** al copiar un texto descifrado se vacía a los 60 s (si la página tiene el foco).
-- **Tema** claro/oscuro (sigue al sistema por defecto). Diseño adaptado a móvil.
-- Preferencias **no secretas** (perfil, minutos de bloqueo, tema) en `localStorage`; nunca claves ni contenido.
-
-### 6.3 Arquitectura
+| Tamaño | Campo | |
+| ---: | --- | --- |
+| 1 | mecanismo | `1`: X-Wing (X25519 y ML-KEM-768) |
+| 1120 | encapsulado | |
+| 48 o 64 | clave interna, cifrada | |
 
 ```
-cipher.html
-├─ CSP <meta>: default-src 'none'; script-src 'sha256-…'×3 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'
-├─ <style>                         fuentes WOFF2 embebidas (Instrument Serif, JetBrains Mono)
-├─ <script type=application/json>  vectores de autotest (generados con cipher.py)
-├─ <script type=text/plain>        lista EFF (7 776 palabras)
-├─ <script> hash-wasm (Argon2id)   ┐ se ejecutan en la página
-├─ <script> CipherEngine           ┘ y se copian al Worker
-├─ <script type=text/plain>        bucle del Worker
-└─ <script> app                    interfaz, estado, destinos de salida
+encapsulado, secreto = X-Wing.Encaps(clave pública del buzón)
+k                    = HKDF(secreto, identificador, "mailbox" + conjunto, 32 o 64)
 ```
 
-El Worker se crea desde un `Blob` con hash-wasm + motor + bucle. Control de flujo: como máximo 8 bloques en vuelo sin confirmar, de modo que la memoria no crece si el disco es más lento que el cifrado. Si el entorno no permite Workers, todo funciona igual en el hilo principal (el autotest indica cuál se usa).
+X-Wing es el de [draft-connolly-cfrg-xwing-kem](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/). La clave privada es su semilla de 32 bytes.
 
-Destinos: `MemorySink` (Blob de partes) o `DirSink` (File System Access API con `createWritable`, `abort()` en caso de error).
+## Contenido
 
-### 6.4 Autotest de arranque
+Se cifra una sola tira de bytes:
 
-Ocho comprobaciones con vectores calculados por la implementación Python (independiente): AES-256-GCM, PBKDF2-SHA256 (vector clásico «password»/«salt»/4096), HKDF-SHA256, Argon2id, descifrado completo de un contenedor v2, de uno v1, rechazo de manipulación y de clave incorrecta. Si algo falla, la aplicación se desactiva. Si solo falla WebAssembly, se limita al perfil PBKDF2 y lo avisa.
-
----
-
-## 7. CLI de referencia (`cipher.py`)
-
-```bash
-pip install cryptography argon2-cffi
-
-python3 cipher.py encrypt informe.pdf fotos.zip            # → informe.pdf.enc, fotos.zip.enc
-python3 cipher.py encrypt informe.pdf --profile max --keyfile llave.jpg
-python3 cipher.py decrypt informe.pdf.enc                   # restaura nombre y fecha originales
-python3 cipher.py decrypt *.enc --keyfile llave.jpg -f     # -f sobrescribe
-echo "secreto" | python3 cipher.py text-encrypt > msg.txt
-python3 cipher.py text-decrypt < msg.txt
-python3 cipher.py inspect informe.pdf.enc
+```
+tamaño del índice (4) ‖ índice ‖ contenido 1 ‖ contenido 2 ‖ … ‖ relleno de ceros
 ```
 
-Clave por teclado (con confirmación al cifrar), o `CIPHER_PASSWORD` / `--password-file` para scripts. Escritura atómica: fichero temporal en el mismo directorio, renombrado solo si todo verifica. Los nombres embebidos se sanean (sin rutas ni caracteres de control) para evitar *path traversal*.
+**El índice** es JSON en UTF-8, de 32 MiB como mucho:
 
-**Recomendación:** guarda `cipher.py` junto a tus copias cifradas. Aunque dentro de diez años no exista el navegador actual, con Python y estas dos librerías podrás descifrar.
-
----
-
-## 8. Pruebas
-
-Automatizadas en `tests/` (`tests/run_all.sh`): `test_cli.py` cubre el formato y la CLI; `test_browser.py` usa Chromium con Playwright y comprueba la interoperabilidad con la implementación Python.
-
-| Prueba | Resultado |
-|---|---|
-| Autotest 8/8 en Chromium 141 (Worker) y en hilo principal | ✓ |
-| Texto ida y vuelta con Unicode (ñ, tildes, emoji) | ✓ |
-| Python → navegador: 3,5 MB, vacío, exactamente 1 MiB, con llave + PBKDF2 | ✓ idénticos |
-| Navegador → Python: 200 MB (cifrar ~7 s, descifrar ~2,5 s) | ✓ idénticos |
-| Byte alterado en bloque 2 → «Bloque 2/4 alterado…» | ✓ |
-| Truncado en frontera de bloque → detectado | ✓ |
-| Byte alterado en la cabecera → «Clave incorrecta o cabecera manipulada» | ✓ |
-| Fichero v1 de la versión anterior (nombre restaurado) | ✓ |
-| Cancelación durante Argon2id 256 MiB, sin restos | ✓ |
-| Lote de 3 ficheros, aviso de clave débil | ✓ |
-| CSP: ninguna violación ni error en consola | ✓ |
-
----
-
-## 9. Verificar tu copia
-
-Cada versión publicada en *Releases* indica el SHA-256 de `cipher.html`. Compáralo con el de tu descarga:
-
-```bash
-sha256sum cipher.html            # Linux
-shasum -a 256 cipher.html        # macOS
-Get-FileHash cipher.html         # Windows PowerShell
+```json
+{"c": 1798667640000, "e": [
+  {"k": "note", "s": 38},
+  {"n": "Fotos/faro.jpg", "s": 51300, "t": "image/jpeg", "m": 1798667280000}
+]}
 ```
 
-También puedes reconstruirlo tú mismo desde el código fuente con `python3 build.py`: el script imprime la huella.
-Para uso sensible, ábrelo como fichero local (`file://`) en lugar de desde una web: así ejecutas exactamente la copia que has verificado.
+`c` es cuándo se cifró, en milisegundos desde 1970. En cada entrada, `s` es el tamaño, `n` la ruta con `/`, `t` el tipo y `m` la fecha de modificación. Las entradas con `k` no son ficheros: `note` es un texto en UTF-8 y `mailbox` es la llave de un buzón. `c`, `t` y `m` pueden faltar.
 
----
+**El relleno** lleva la tira a un tamaño redondo, para que no delate el original. Es [Padmé](https://petsymposium.org/popets/2019/popets-2019-0056.php), con un mínimo de 128 bytes: si `E = ⌊log₂ n⌋` y `S = ⌊log₂ E⌋ + 1`, se redondea hacia arriba al siguiente múltiplo de `2^(E−S)`. Crece un 12 % como mucho, y en ficheros grandes menos de un 3 %.
 
-## 10. Límites conocidos
+**Los bloques.** La tira se corta en trozos del tamaño indicado en la cabecera (el último puede ser más corto) y cada uno se cifra con:
 
-- **Sin «Guardar en carpeta»** (Firefox, Safari, móviles), el resultado se monta en memoria antes de descargarse: el límite práctico depende de la RAM (varios GB en escritorio, cientos de MB en móvil).
-- **Argon2id en WASM** es más lento que el nativo; los parámetros están elegidos para que siga siendo cómodo en el navegador.
-- **Un destinatario por clave:** no hay cifrado asimétrico ni varios destinatarios (para eso, `age` o PGP).
-- **Sin firma de autoría:** cualquiera con la clave puede generar un blob válido.
-- El medidor de entropía es **heurístico**; la única garantía real es una frase generada al azar.
+```
+k      = HKDF(clave interna, identificador, "payload" + conjunto, 32 o 64)
+nonce  = número de bloque, desde 0 (11 bytes, big-endian) ‖ 1 si es el último, 0 si no
+AAD    = preámbulo
+```
 
----
+Con el número y la marca de último, un bloque cambiado de sitio, repetido, quitado o añadido no se puede abrir.
 
-## 11. Referencias
+## Cómo abrirlo, paso a paso
 
-- RFC 9106 — Argon2 · RFC 5869 — HKDF · RFC 8018 — PBKDF2 · NIST SP 800-38D — GCM
-- Hoang, Reyhanitabar, Rogaway, Vizár — *Online Authenticated-Encryption and its Nonce-Reuse Misuse-Resistance* (construcción STREAM)
-- Albertini et al. — *How to Abuse and Fix Authenticated Encryption Without Key Commitment* (USENIX Security 2022)
-- OWASP Password Storage Cheat Sheet · EFF Dice-Generated Passphrases · W3C Web Cryptography API
+1. Leer la cabecera (64 KiB y pico como mucho) y comprobar marca, versión y límites.
+2. Con la clave, calcular cada derivación distinta y probar las cerraduras que la usan. Si ninguna se abre, la clave no es correcta.
+3. Con la clave interna, comprobar la firma de la cabecera.
+4. Descifrar **primero el último bloque**: si es auténtico y lleva la marca, el fichero está entero.
+5. Leer el índice, comprobar que los tamaños cuadran con el total, relleno incluido.
+6. Descifrar lo que se pida. No se entrega ningún bloque que no sea auténtico.
+
+Los nombres del índice vienen de fuera: antes de usarlos como rutas hay que quitar `..`, barras iniciales y caracteres de control.
+
+**Cambiar las cerraduras** es escribir otra cabecera con el mismo preámbulo y la misma clave interna, y dejar los bloques como están.
+
+## Mensajes, enlaces, sobres y buzones
+
+**Mensaje.** El fichero en Base64, en líneas de 64 caracteres, entre `-----BEGIN CIPHER MESSAGE-----` y `-----END CIPHER MESSAGE-----`. Al leerlo se ignoran los espacios y las marcas `>` de los correos.
+
+**Enlace.** `https://rkarillo-tech.github.io/cipher/#m=` y el fichero en Base64 para URL, sin relleno. Lo que va detrás de `#` no se manda al servidor.
+
+**Sobre.** Un HTML con el motor de Cipher y el fichero en Base64 dentro de `<script type="text/plain" id="contenido">`.
+
+**Enlace de un buzón.** `#para=` y, en Base64 para URL: `01 01 ‖ clave pública X-Wing (1216) ‖ nombre en UTF-8`. Su sello sale de los 16 primeros bytes del SHA-256 de la clave pública.
+
+**Fichero de un buzón.** Un fichero v3 normal, con una entrada `mailbox`: semilla (32) ‖ nombre en UTF-8.
+
+## Formatos anteriores
+
+Solo se leen. Todo lo que se cifra ahora sale en v3.
+
+### v2 (Cipher 1.0)
+
+| Posición | Tamaño | Campo |
+| ---: | ---: | --- |
+| 0 | 5 | `BCPH`, `2` |
+| 5 | 1 | marcas: bit 0, exige fichero llave |
+| 6 | 1 | derivación, como en v3 |
+| 7 | 9 | p1 (4), p2 (4), p3 (1) |
+| 16 | 1 | tamaño de bloque, de 12 a 24 |
+| 17 | 16 | sal |
+| 33 | 7 | prefijo del nonce |
+| 40 | 32 | compromiso |
+
+```
+base        = derivación(UTF-8(NFC(clave)), sal)
+s           = SHA-256(fichero llave) si lo exige; si no, la sal
+compromiso  = HMAC-SHA-256(HKDF(base, s, "CIPHER-v2/commit", 32), bytes 0 a 39)
+k           = HKDF(base, s, "CIPHER-v2/enc", 32)
+nonce       = prefijo ‖ contador (4, big-endian) ‖ marca
+```
+
+Detrás: tamaño del índice cifrado (4), el índice (contador 0, marca 2) y los bloques (contador desde 1; marca 1 en el último y 0 en los demás). Todo en AES-256-GCM con los 72 bytes de la cabecera como AAD. El índice es JSON: `{"t":"text","s":…}` o `{"t":"file","n":nombre,"m":tipo,"d":fecha,"s":tamaño}`. Aquí las `info` de HKDF son las cadenas tal cual, sin nada detrás.
+
+### v1
+
+`BCPH ‖ 1 ‖ iteraciones (4) ‖ sal (16) ‖ IV (12) ‖ AES-256-GCM`, sin AAD, con la clave de PBKDF2-HMAC-SHA-256 sobre el texto sin normalizar. En los ficheros, el contenido empieza por el tamaño del nombre (2) y el nombre.

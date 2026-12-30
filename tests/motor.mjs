@@ -21,7 +21,7 @@ async function locks(list) {
   const out = [];
   for (const l of list) {
     if (l.card) { out.push({ type: 'mailbox', publicKey: C.readMailboxCard(C.fromBase64(l.card)).publicKey }); continue; }
-    const kdf = l.level ? { ...C.LEVELS[l.level].kdf, salt } : fast(salt);
+    const kdf = l.level ? { ...C.LEVELS[l.level].kdf, salt } : l.recovery ? { ...C.RECOVERY_KDF, salt: C.random(16) } : fast(salt);
     out.push({ type: 'password', kdf, master: await C.stretch(kdf, l.password, 3), recovery: !!l.recovery, keyfile: l.keyfile ? await C.sha256(new Uint8Array(readFileSync(l.keyfile))) : null });
   }
   return out;
