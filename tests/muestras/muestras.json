@@ -1,0 +1,26 @@
+{
+ "clave": "Contraseña vieja 2026 ñ",
+ "origen": "Creadas con Cipher 1.0.1 (cipher.html) en Chromium",
+ "muestras": {
+  "v2-mensaje.txt": {
+   "texto": "Mensaje antiguo: la reunión es a las 9 ☕"
+  },
+  "v2-equilibrado.enc": {
+   "nombre": "Informe añejo (final).txt",
+   "sha256": "35440c9f936e2f9c7df4e599b62bb19bd7005b31745ea0f207faebe060dc1f63"
+  },
+  "v2-maximo.enc": {
+   "nombre": "datos.bin",
+   "sha256": "d24ac44c83cce842b67a82d2f77bcbe5e41dbd555605c92832d609e29c5a997c"
+  },
+  "v2-vacio.enc": {
+   "nombre": "vacio.dat",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "v2-compatible-llave.enc": {
+   "nombre": "datos.bin",
+   "sha256": "d24ac44c83cce842b67a82d2f77bcbe5e41dbd555605c92832d609e29c5a997c",
+   "llave": "llave.bin"
+  }
+ }
+}

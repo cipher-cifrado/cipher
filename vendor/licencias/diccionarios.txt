@@ -1,0 +1,31 @@
+vendor/diccionario.deflate se genera con tools/vendor/build.mjs a partir de los datos de zxcvbn-ts
+(4.2.0 y 4.1.3, https://github.com/zxcvbn-ts/zxcvbn, licencia MIT), recortados y sin tildes.
+
+Contraseñas frecuentes: Mark Burnett, "ten million passwords", dominio público.
+Nombres y apellidos: estadísticas del Instituto Nacional de Estadística (INE).
+Palabras en inglés: lista BIP-39 (MIT).
+
+---- @zxcvbn-ts/language-es-es, NOTICE.md ----
+
+This package includes data derived from OpenSubtitles via OPUS in commonWords.json
+(https://opus.nlpl.eu/).
+
+Source dataset: OpenSubtitles 2024
+Provider: Helsinki-NLP / OPUS
+
+License: ODC-BY (Open Data Commons Attribution License)
+
+Original data is attributed to subtitle contributors and rights holders.
+This package contains a processed derivative:
+- tokenized text
+- frequency aggregation
+- normalization and filtering
+
+Any redistribution of this package must retain this notice.
+
+---- @zxcvbn-ts/language-common, THIRD_PARTY_LICENSES.md (passwords.json) ----
+
+passwords.json:
+- Mark Burnett, ten million passwords release
+  License: public domain, as stated by the source author in the release article (legal effect may vary by jurisdiction)
+  Source: https://medium.com/xato-security/today-i-am-releasing-ten-million-passwords-b6278bbe7495

@@ -4,561 +4,224 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
 <meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="dark light">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Cipher</title>
+<meta name="description" content="Cifra y abre mensajes y ficheros sin que salgan de tu equipo.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{{ICON_SVG}}">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,{{ICON_PNG32}}">
 <link rel="apple-touch-icon" href="data:image/png;base64,{{ICON_PNG180}}">
-<meta name="theme-color" content="#0a0a0a">
-<style>
-@font-face { font-family: 'Instrument Serif'; font-style: normal; font-weight: 400; font-display: swap; src: url(data:font/woff2;base64,{{FONT_IS_REG}}) format('woff2'); }
-@font-face { font-family: 'Instrument Serif'; font-style: italic; font-weight: 400; font-display: swap; src: url(data:font/woff2;base64,{{FONT_IS_IT}}) format('woff2'); }
-@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(data:font/woff2;base64,{{FONT_JB_400}}) format('woff2'); }
-@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url(data:font/woff2;base64,{{FONT_JB_600}}) format('woff2'); }
-
-:root {
-  --bg: #0a0a0a; --bg-2: #101010; --surface: #141414; --surface-2: #1b1b1b; --surface-3: #232323;
-  --border: #2a2a2a; --border-hot: #3a3a3a;
-  --text: #ececec; --muted: #8c8c8c; --dim: #5c5c5c;
-  --accent: #d4a574; --accent-hot: #e8b988; --accent-dim: rgba(212,165,116,.14); --on-accent: #0a0a0a;
-  --ok: #7be58a; --err: #ff7b7b; --warn: #f2c14e; --teal: #5eead4;
-  --glow: rgba(212,165,116,.07); --glow-2: rgba(94,234,212,.04);
-  --grain: .5;
-  color-scheme: dark;
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    --bg: #f2eee4; --bg-2: #ebe5d8; --surface: #f9f7f1; --surface-2: #ffffff; --surface-3: #f1ece1;
-    --border: #d8d0bf; --border-hot: #c2b8a3;
-    --text: #1d1b17; --muted: #6a6357; --dim: #9b9384;
-    --accent: #95602a; --accent-hot: #ab6f30; --accent-dim: rgba(149,96,42,.11); --on-accent: #fffaf2;
-    --ok: #2c7f3a; --err: #b33636; --warn: #946b00; --teal: #1f7a6e;
-    --glow: rgba(149,96,42,.08); --glow-2: rgba(31,122,110,.05);
-    --grain: .25;
-    color-scheme: light;
-  }
-}
-:root[data-theme="light"] {
-  --bg: #f2eee4; --bg-2: #ebe5d8; --surface: #f9f7f1; --surface-2: #ffffff; --surface-3: #f1ece1;
-  --border: #d8d0bf; --border-hot: #c2b8a3;
-  --text: #1d1b17; --muted: #6a6357; --dim: #9b9384;
-  --accent: #95602a; --accent-hot: #ab6f30; --accent-dim: rgba(149,96,42,.11); --on-accent: #fffaf2;
-  --ok: #2c7f3a; --err: #b33636; --warn: #946b00; --teal: #1f7a6e;
-  --glow: rgba(149,96,42,.08); --glow-2: rgba(31,122,110,.05);
-  --grain: .25;
-  color-scheme: light;
-}
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-[hidden] { display: none !important; }
-html, body { background: var(--bg); color: var(--text); }
-body {
-  font-family: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  font-size: 13.5px; line-height: 1.55; min-height: 100vh;
-  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, var(--glow) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 40% at 100% 100%, var(--glow-2) 0%, transparent 60%);
-  background-attachment: fixed;
-}
-body::before {
-  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: var(--grain); mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.06 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-}
-::selection { background: var(--accent); color: var(--on-accent); }
-:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; }
-button { font: inherit; color: inherit; }
-code { font-family: inherit; color: var(--text); background: var(--surface-2); padding: 1px 5px; border-radius: 2px; }
-
-.container { max-width: 860px; margin: 0 auto; padding: 40px 24px 72px; position: relative; z-index: 1; }
-
-/* ---------- header ---------- */
-header { margin-bottom: 30px; animation: fadeUp .7s cubic-bezier(.2,.8,.2,1) both; }
-.topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
-.badge-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
-.badge { border: 1px solid var(--border); padding: 4px 9px; border-radius: 2px; background: var(--surface); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
-button.badge { cursor: pointer; }
-.badge.hot { border-color: var(--accent-dim); color: var(--accent); }
-.badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
-.badge.bad { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
-.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
-.pulse.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: pulse 2.2s ease-in-out infinite; }
-.pulse.bad { background: var(--err); box-shadow: 0 0 8px var(--err); }
-.top-actions { display: flex; gap: 6px; flex: none; }
-.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; padding: 6px 10px; border-radius: 2px; cursor: pointer; transition: color .2s, border-color .2s; }
-.ghost:hover { color: var(--text); border-color: var(--border-hot); }
-
-.title { font-family: 'Instrument Serif', 'Times New Roman', serif; font-weight: 400; font-size: clamp(66px, 15vw, 128px); line-height: .88; letter-spacing: -.04em; display: flex; align-items: baseline; gap: 12px; }
-.title em { font-style: italic; color: var(--accent); }
-.title .word { white-space: nowrap; }
-.title .dot { width: 13px; height: 13px; background: var(--accent); border-radius: 50%; transform: translateY(-11px); animation: pulse 2.2s ease-in-out infinite; flex: none; }
-.title .ver { font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: .2em; color: var(--muted); border: 1px solid var(--border); padding: 3px 7px; border-radius: 2px; align-self: flex-start; margin-top: 10px; }
-.subtitle { margin-top: 16px; font-size: 13px; color: var(--muted); max-width: 600px; }
-.subtitle strong { color: var(--text); font-weight: 600; }
-.divider { margin-top: 28px; border-top: 1px solid var(--border); position: relative; }
-.divider::after { content: ''; position: absolute; top: -1px; left: 0; width: 64px; border-top: 1px solid var(--accent); }
-
-.banner { border: 1px solid var(--border); background: var(--surface); padding: 14px 16px; border-radius: 2px; margin-bottom: 20px; font-size: 12.5px; }
-.banner.err { border-color: color-mix(in srgb, var(--err) 50%, transparent); color: var(--err); }
-
-/* ---------- tabs / toggle ---------- */
-.tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 22px; animation: fadeUp .7s .05s cubic-bezier(.2,.8,.2,1) both; }
-.tab { background: none; border: none; color: var(--muted); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; padding: 14px 20px; cursor: pointer; position: relative; transition: color .2s; }
-.tab:hover, .tab[aria-selected="true"] { color: var(--text); }
-.tab[aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); }
-.tab .num { color: var(--dim); margin-right: 8px; font-size: 11px; }
-.tab[aria-selected="true"] .num { color: var(--accent); }
-
-.action-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 26px; animation: fadeUp .7s .1s cubic-bezier(.2,.8,.2,1) both; }
-.action-toggle { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 2px; padding: 3px; }
-.action-toggle button { background: none; border: none; color: var(--muted); font-size: 11.5px; letter-spacing: .18em; text-transform: uppercase; padding: 9px 20px; cursor: pointer; border-radius: 2px; transition: all .2s; }
-.action-toggle button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.action-toggle button:not([aria-checked="true"]):hover { color: var(--text); }
-.detect { font-size: 11px; color: var(--teal); letter-spacing: .06em; }
-
-/* ---------- blocks ---------- */
-.block { margin-bottom: 26px; animation: fadeUp .7s .15s cubic-bezier(.2,.8,.2,1) both; }
-.block-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; font-size: 10.5px; letter-spacing: .24em; text-transform: uppercase; color: var(--muted); }
-.block-head .n { color: var(--accent); }
-.block-head .rule { flex: 1; border-top: 1px dashed var(--border); transform: translateY(-3px); }
-
-.field { margin-bottom: 18px; }
-.field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
-.field-label .meta { color: var(--dim); letter-spacing: .08em; text-transform: none; font-size: 11px; text-align: right; }
-.meta.good { color: var(--ok) !important; } .meta.bad { color: var(--err) !important; } .meta.warn { color: var(--warn) !important; }
-
-.input-wrap { position: relative; }
-input[type="password"], input[type="text"], textarea, select {
-  width: 100%; background: var(--surface); border: 1px solid var(--border); color: var(--text);
-  font-family: inherit; font-size: 14px; padding: 13px 64px 13px 15px; border-radius: 2px; outline: none; transition: border-color .2s, background .2s;
-}
-select { padding: 9px 12px; font-size: 12.5px; width: auto; cursor: pointer; }
-input:focus, textarea:focus, select:focus { border-color: var(--accent); background: var(--surface-2); }
-textarea { padding: 15px; min-height: 150px; resize: vertical; font-size: 13px; line-height: 1.6; }
-textarea[readonly] { background: var(--bg-2); color: var(--accent); word-break: break-all; }
-textarea.plain[readonly] { color: var(--text); word-break: normal; white-space: pre-wrap; }
-.icon-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--muted); cursor: pointer; padding: 6px 8px; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; }
-.icon-btn:hover { color: var(--accent); }
-
-.strength { display: flex; gap: 4px; margin-top: 9px; height: 3px; }
-.strength i { flex: 1; background: var(--border); border-radius: 1px; transition: background .3s; }
-
-.row-actions { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
-.link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; padding: 2px 0; border-bottom: 1px dashed var(--accent-dim); }
-.link-btn:hover { color: var(--accent-hot); border-bottom-color: var(--accent); }
-
-.gen-panel { margin-top: 14px; border: 1px solid var(--accent-dim); background: var(--surface); border-radius: 2px; padding: 16px; animation: fadeIn .25s ease; }
-.gen-phrase { font-size: 15px; color: var(--accent); word-break: break-word; line-height: 1.5; user-select: all; }
-.gen-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
-.stepper { display: inline-flex; align-items: center; gap: 8px; }
-.stepper button { width: 26px; height: 26px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 2px; cursor: pointer; }
-.stepper button:hover { border-color: var(--accent); color: var(--accent); }
-.gen-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-.hint { margin-top: 12px; font-size: 11px; color: var(--dim); line-height: 1.6; }
-
-.btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; padding: 9px 15px; cursor: pointer; border-radius: 2px; transition: all .2s; }
-.btn:hover { border-color: var(--accent); color: var(--accent); }
-.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-.btn.primary:hover { background: var(--accent-hot); color: var(--on-accent); }
-.btn.danger:hover { border-color: var(--err); color: var(--err); }
-.btn:disabled { opacity: .45; cursor: not-allowed; }
-
-.keyfile { display: flex; align-items: center; gap: 14px; border: 1px solid var(--border); background: var(--surface); padding: 12px 14px; border-radius: 2px; margin-top: 14px; }
-.keyfile .glyph { font-family: 'Instrument Serif', serif; font-style: italic; font-size: 30px; color: var(--teal); line-height: 1; }
-.keyfile .info { flex: 1; min-width: 0; }
-.keyfile .kname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.keyfile .ksub { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
-
-/* ---------- advanced ---------- */
-details.adv { border: 1px solid var(--border); border-radius: 2px; background: var(--surface); margin-top: 6px; }
-details.adv > summary { list-style: none; cursor: pointer; padding: 12px 15px; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }
-details.adv > summary::-webkit-details-marker { display: none; }
-details.adv > summary::after { content: '+'; color: var(--accent); font-size: 14px; line-height: 1; }
-details.adv[open] > summary::after { content: '−'; }
-details.adv > summary .cur { color: var(--dim); letter-spacing: .06em; text-transform: none; font-size: 11px; margin-left: auto; margin-right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adv-body { padding: 4px 15px 16px; border-top: 1px solid var(--border); }
-.opt-title { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 16px 0 10px; }
-.profiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.profile { position: relative; border: 1px solid var(--border); background: var(--bg-2); padding: 12px; border-radius: 2px; cursor: pointer; transition: border-color .2s; display: block; }
-.profile input { position: absolute; opacity: 0; pointer-events: none; }
-.profile:hover { border-color: var(--border-hot); }
-.profile:has(input:checked) { border-color: var(--accent); background: var(--accent-dim); }
-.profile:has(input:focus-visible) { outline: 1.5px solid var(--accent); outline-offset: 2px; }
-.profile .pn { font-size: 12.5px; font-weight: 600; }
-.profile .pd { font-size: 10.5px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
-.opt-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
-.opt-row:last-child { border-bottom: none; }
-.opt-row .od { font-size: 11px; color: var(--muted); margin-top: 2px; }
-.switch { position: relative; width: 38px; height: 22px; flex: none; }
-.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
-.switch span { position: absolute; inset: 0; background: var(--surface-3); border: 1px solid var(--border-hot); border-radius: 11px; transition: background .2s; }
-.switch span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .2s, background .2s; }
-.switch input:checked + span { background: var(--accent-dim); border-color: var(--accent); }
-.switch input:checked + span::after { transform: translateX(16px); background: var(--accent); }
-.switch input:focus-visible + span { outline: 1.5px solid var(--accent); outline-offset: 2px; }
-
-/* ---------- content ---------- */
-.panel[hidden] { display: none; }
-.inspect { margin-top: 8px; font-size: 11px; color: var(--teal); letter-spacing: .04em; min-height: 1em; }
-.dropzone { border: 1.5px dashed var(--border-hot); border-radius: 2px; padding: 34px 20px; text-align: center; background: var(--surface); transition: all .2s; cursor: pointer; position: relative; }
-.dropzone:hover, .dropzone.drag { border-color: var(--accent); background: var(--surface-2); }
-.dropzone.drag { background: var(--accent-dim); }
-.dropzone.compact { padding: 16px 20px; }
-.dropzone.compact .dz-icon { display: none; }
-.dz-icon { font-family: 'Instrument Serif', serif; font-style: italic; font-size: 46px; color: var(--accent); line-height: 1; margin-bottom: 12px; }
-.dz-text { font-size: 13px; margin-bottom: 4px; }
-.dz-hint { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.dropzone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-
-.flist { list-style: none; margin-top: 10px; display: grid; gap: 6px; }
-.fitem { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); background: var(--surface); padding: 11px 12px 11px 14px; border-radius: 2px; position: relative; overflow: hidden; }
-.fitem .glyph { font-family: 'Instrument Serif', serif; font-style: italic; font-size: 26px; color: var(--accent); line-height: 1; width: 22px; text-align: center; flex: none; }
-.fitem.is-cipher .glyph { color: var(--teal); }
-.fitem .fmeta { flex: 1; min-width: 0; }
-.fitem .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
-.fitem .fsub { font-size: 10.5px; color: var(--muted); letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fitem .fsub .t { color: var(--teal); }
-.fitem .fsub .e { color: var(--err); }
-.fitem .fsub .o { color: var(--ok); }
-.fitem .fbar { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent); transition: width .15s linear; }
-.fitem[data-state="done"] .fbar { width: 100% !important; background: var(--ok); }
-.fitem[data-state="err"] .fbar { width: 100% !important; background: var(--err); }
-.fitem .fx { background: none; border: 1px solid var(--border); color: var(--muted); cursor: pointer; padding: 5px 9px; border-radius: 2px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; flex: none; }
-.fitem .fx:hover { border-color: var(--err); color: var(--err); }
-.fitem .fx.dl { border-color: var(--accent); color: var(--accent); }
-.fitem .fx.dl:hover { background: var(--accent); color: var(--on-accent); }
-.flist-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
-
-/* ---------- run / progress ---------- */
-.run-row { display: flex; gap: 8px; margin-top: 8px; }
-.run { flex: 1; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); font-weight: 600; font-size: 13px; letter-spacing: .28em; text-transform: uppercase; padding: 18px 20px; cursor: pointer; border-radius: 2px; transition: all .2s; position: relative; overflow: hidden; }
-.run:hover:not(:disabled) { background: var(--accent-hot); box-shadow: 0 0 24px var(--accent-dim); }
-.run:disabled { background: var(--surface-2); color: var(--dim); border-color: var(--border); cursor: not-allowed; }
-.run.working { background: var(--surface-2); color: var(--accent); border-color: var(--accent-dim); cursor: progress; }
-.run.working::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--accent-dim), transparent); animation: sweep 1.4s linear infinite; }
-.cancel { background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; padding: 0 18px; border-radius: 2px; cursor: pointer; }
-.cancel:hover { border-color: var(--err); color: var(--err); }
-.kbd-hint { margin-top: 8px; font-size: 10.5px; color: var(--dim); letter-spacing: .06em; text-align: right; }
-
-.progress { margin-top: 18px; border: 1px solid var(--border); background: var(--surface); border-radius: 2px; padding: 14px 16px; }
-.progress .ph { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
-.progress .ph .stage { color: var(--accent); text-transform: uppercase; letter-spacing: .18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pbar { height: 3px; background: var(--border); margin-top: 11px; position: relative; overflow: hidden; border-radius: 1px; }
-.pbar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent); transition: width .15s linear; }
-.pbar.indet i { width: 30% !important; animation: indet 1.2s ease-in-out infinite; }
-.progress .pf { display: flex; justify-content: space-between; gap: 10px; margin-top: 9px; font-size: 10.5px; color: var(--dim); }
-
-.notice { margin-top: 16px; border: 1px solid var(--border); border-left-width: 3px; padding: 12px 14px; font-size: 12.5px; background: var(--surface); border-radius: 2px; animation: fadeUp .3s ease; }
-.notice.err { border-left-color: var(--err); color: var(--err); }
-.notice.warn { border-left-color: var(--warn); color: var(--warn); }
-.notice.ok { border-left-color: var(--ok); color: var(--ok); }
-.notice.info { border-left-color: var(--teal); color: var(--teal); }
-
-.result { margin-top: 22px; border: 1px solid var(--border); background: var(--surface); border-radius: 2px; overflow: hidden; animation: fadeUp .4s ease; }
-.result-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--bg-2); }
-.rstate { display: flex; align-items: center; gap: 9px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--ok); }
-.rstate::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
-.rmeta { font-size: 10.5px; color: var(--muted); letter-spacing: .06em; text-align: right; }
-.result-body { padding: 16px; }
-.out-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-
-/* ---------- footer ---------- */
-footer { margin-top: 56px; border-top: 1px solid var(--border); padding-top: 26px; }
-.specs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); }
-.spec { background: var(--bg); padding: 13px 15px; }
-.spec-label { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
-.spec-value { font-size: 12.5px; }
-.spec-value em { color: var(--accent); font-style: normal; font-family: 'Instrument Serif', serif; font-size: 17px; }
-.selftest { margin-top: 22px; border: 1px solid var(--border); border-radius: 2px; background: var(--surface); }
-.selftest > summary { list-style: none; cursor: pointer; padding: 12px 15px; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
-.selftest > summary::-webkit-details-marker { display: none; }
-.st-list { list-style: none; padding: 4px 15px 14px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 20px; font-size: 11.5px; }
-.st-list li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--border); padding: 5px 0; }
-.st-list .ok { color: var(--ok); } .st-list .bad { color: var(--err); }
-.footnote { margin-top: 22px; font-size: 11px; color: var(--dim); line-height: 1.75; }
-.footnote p + p { margin-top: 12px; }
-.footnote .credits { color: var(--dim); }
-.footnote .link-inline { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; cursor: pointer; font-size: inherit; letter-spacing: inherit; }
-.footnote .link-inline:hover { color: var(--accent); }
-.lic { padding: 4px 15px 16px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
-.lic p { margin-bottom: 10px; }
-.lic a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; }
-.lic a:hover { color: var(--accent); }
-.lic-text { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 10.5px; line-height: 1.6; color: var(--dim); background: var(--bg-2); border: 1px solid var(--border); padding: 12px 14px; border-radius: 2px; margin: 8px 0 14px; max-height: 260px; overflow: auto; }
-.lic-h { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 6px 0 8px; }
-.lic-list { list-style: none; display: grid; gap: 8px; }
-.lic-list li { border-bottom: 1px dashed var(--border); padding-bottom: 8px; }
-.lic-list strong { color: var(--text); font-weight: 600; }
-.lic-list details > summary { cursor: pointer; color: var(--accent); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; margin-top: 4px; list-style: none; }
-.lic-list details > summary::-webkit-details-marker { display: none; }
-.footnote a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 2px; }
-.footnote a:hover { color: var(--accent); }
-.footnote em { font-family: 'Instrument Serif', serif; font-style: italic; color: var(--muted); font-size: 12.5px; }
-
-.toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; background: var(--surface-2); border: 1px solid var(--border-hot); color: var(--text); padding: 10px 16px; font-size: 12px; border-radius: 2px; z-index: 200; pointer-events: none; transition: all .25s ease; max-width: calc(100vw - 32px); box-shadow: 0 8px 30px rgba(0,0,0,.25); }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
-.droppage { position: fixed; inset: 0; z-index: 150; background: color-mix(in srgb, var(--bg) 82%, transparent); border: 2px dashed var(--accent); display: grid; place-items: center; font-family: 'Instrument Serif', serif; font-style: italic; font-size: 40px; color: var(--accent); pointer-events: none; }
-
-@keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.85); } }
-.title .dot { animation-name: pulseDot; }
-@keyframes pulseDot { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
-@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-@keyframes indet { 0% { left: -30%; } 100% { left: 100%; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-
-@media (max-width: 640px) {
-  .container { padding: 24px 16px 56px; }
-  .topbar { flex-direction: column-reverse; }
-  .top-actions { align-self: flex-end; }
-  .title { font-size: 68px; }
-  .tab { padding: 12px 12px; font-size: 11px; flex: 1; }
-  .action-toggle { width: 100%; }
-  .action-toggle button { flex: 1; padding: 10px 8px; }
-  .profiles { grid-template-columns: 1fr; }
-  .specs { grid-template-columns: repeat(2, 1fr); }
-  .st-list { grid-template-columns: 1fr; }
-  .kbd-hint { display: none; }
-  .run { letter-spacing: .2em; }
-}
-</style>
+<meta name="theme-color" content="#EAF1EC">
+<style>{{CSS}}</style>
+<script id="luz">try { const t = JSON.parse(localStorage.getItem('cipher.v2')).theme; if (t) document.documentElement.dataset.tema = t; } catch (e) { /* la del sistema */ }</script>
 </head>
-<body>
-<div class="container">
+<body data-modo="cifrar">
 
-  <header>
-    <div class="topbar">
-      <div class="badge-row">
-        <span class="pulse" id="stPulse"></span>
-        <button class="badge" id="stBadge" type="button" title="Ver resultado del autotest">Autotest…</button>
-        <span class="badge">AES-256-GCM</span>
-        <span class="badge">Argon2id</span>
-        <span class="badge hot" title="La política de seguridad de la página bloquea cualquier conexión de red">Sin red</span>
-        <button class="badge" id="licBadge" type="button" title="Ver la licencia y los créditos">MIT</button>
-      </div>
-      <div class="top-actions">
-        <button class="ghost" id="lockBtn" type="button" title="Borra claves, textos y resultados de la memoria de la página">Bloquear</button>
-        <button class="ghost" id="themeBtn" type="button" aria-label="Cambiar tema claro/oscuro" title="Tema claro/oscuro"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style="display:block"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
-      </div>
-    </div>
-    <h1 class="title"><span class="word">Ci<em>ph</em>er</span><span class="dot"></span><span class="ver">v2</span></h1>
-    <p class="subtitle">
-      Cifrado autenticado <strong>AES-256-GCM</strong> con claves derivadas por <strong>Argon2id</strong>.
-      Todo ocurre en este navegador: la página no puede abrir conexiones de red y nada sale de tu equipo.
-    </p>
-    <div class="divider"></div>
-  </header>
+<svg class="fuera" aria-hidden="true" focusable="false">
+  <symbol id="i-fichero" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+  <symbol id="i-carpeta" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-quitar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-ver" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 24 24"><path d="M9 8h11v12H9zM15 8V4H4v12h5"/></symbol>
+  <symbol id="i-guardar" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-compartir" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8L12 3.5 16.5 8M6 12H4v8h16v-8h-2"/></symbol>
+  <symbol id="i-enlace" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3.2-3.2a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3.2 3.2a4 4 0 0 0 5.7 5.7l1.2-1.2"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M17.5 17.5H20V20h-2.5z"/></symbol>
+  <symbol id="i-sobre" viewBox="0 0 24 24"><path d="M3 6h18v13H3zM3 7l9 7 9-7"/></symbol>
+  <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/></symbol>
+  <symbol id="i-llave" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4"/><path d="M11 12.5L20 3.5M16.5 7l3 3"/></symbol>
+  <symbol id="i-editar" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5L17.5 10"/></symbol>
+  <symbol id="i-dado" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path class="p" d="M8.5 8.5v.01M15.5 8.5v.01M12 12v.01M8.5 15.5v.01M15.5 15.5v.01"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></symbol>
+  <symbol id="i-uv" viewBox="0 0 24 24"><path d="M9 3h6v5l3 3v2H6v-2l3-3z"/><path d="M12 16v5M7.5 16l-2 4M16.5 16l2 4"/></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.8"/><circle cx="8" cy="17" r="2.8"/></symbol>
+  <symbol id="i-bien" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.5v.01"/></symbol>
+  <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-sigue" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
 
-  <div class="banner err" id="fatal" role="alert" hidden></div>
+<header class="cabecera">
+  <h1 class="fuera">Cipher</h1>
+  <canvas id="banda" aria-hidden="true"></canvas>
+  <div class="mandos">
+    <button type="button" id="abrir-ajustes" title="Ajustes"><svg class="i" aria-hidden="true"><use href="#i-ajustes"/></svg><span class="fuera">Ajustes</span></button>
+    <button type="button" id="lampara" title="Luz natural o ultravioleta"><svg class="i" aria-hidden="true"><use href="#i-uv"/></svg><span class="fuera">Cambiar entre luz natural y luz ultravioleta (tema oscuro)</span></button>
+  </div>
+</header>
+<nav class="menu" aria-label="Secciones">
+  <div class="ancho">
+    <button type="button" data-vista="inicio" aria-current="page">Cifrar o abrir</button>
+    <button type="button" data-vista="buzon">Buzón</button>
+    <button type="button" data-vista="ayuda">Ayuda</button>
+    <button type="button" id="borrar-todo" hidden>Borrar todo</button>
+  </div>
+</nav>
 
-  <main>
-    <div class="tabs" role="tablist" aria-label="Tipo de contenido">
-      <button class="tab" role="tab" id="tab-text" aria-selected="true" aria-controls="panel-text" data-mode="text"><span class="num">01</span>Texto</button>
-      <button class="tab" role="tab" id="tab-file" aria-selected="false" aria-controls="panel-file" data-mode="file"><span class="num">02</span>Ficheros</button>
-    </div>
+<div id="grave" class="ancho grave" role="alert" hidden></div>
 
-    <div class="action-row">
-      <div class="action-toggle" role="radiogroup" aria-label="Operación">
-        <button role="radio" aria-checked="true" data-action="encrypt">Encriptar</button>
-        <button role="radio" aria-checked="false" data-action="decrypt">Desencriptar</button>
-      </div>
-      <span class="detect" id="detect" aria-live="polite"></span>
-    </div>
+<!-- ============ Cifrar o abrir ============ -->
+<main>
+<div id="v-inicio" class="ancho rejilla">
+  <form id="formulario" class="principal" autocomplete="off" novalidate>
 
-    <!-- 01 · CLAVE -->
-    <section class="block" aria-labelledby="h-key">
-      <div class="block-head" id="h-key"><span class="n">A</span><span>Clave</span><span class="rule"></span></div>
+    <section aria-labelledby="t-que">
+      <h2 id="t-que">Escribe, pega o suelta algo</h2>
+      <p id="s-que" class="entrada">Cipher lo cifra. Si ya está cifrado, lo abre.</p>
 
-      <div class="field">
-        <div class="field-label"><label for="password">Clave maestra</label><span class="meta" id="strengthLabel">— sin clave</span></div>
-        <div class="input-wrap">
-          <input type="password" id="password" placeholder="Frase secreta — cuanto más larga, mejor" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-          <button class="icon-btn" id="reveal" type="button" aria-label="Mostrar u ocultar la clave">Ver</button>
+      <div class="hoja" id="hoja">
+        <div id="para" class="para" hidden></div>
+        <textarea id="texto" aria-labelledby="t-que" placeholder="Un mensaje, una contraseña, unas notas…" spellcheck="false" autocomplete="off" autocapitalize="sentences"></textarea>
+        <ul id="lista" class="lista" hidden></ul>
+        <p id="mezcla" class="mezcla" hidden></p>
+        <div class="pie-hoja">
+          <button type="button" class="b chico" id="elegir-ficheros"><svg class="i" aria-hidden="true"><use href="#i-fichero"/></svg><span>Elegir ficheros</span></button>
+          <button type="button" class="b chico" id="elegir-carpeta"><svg class="i" aria-hidden="true"><use href="#i-carpeta"/></svg><span>Elegir carpeta</span></button>
+          <span id="resumen" class="resumen" aria-live="polite"></span>
+          <button type="button" class="b texto" id="vaciar" hidden>Vaciar</button>
         </div>
-        <div class="strength" id="strength" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <input type="file" id="entrada-ficheros" multiple hidden>
+        <input type="file" id="entrada-carpeta" webkitdirectory hidden>
       </div>
 
-      <div class="field" id="confirmField">
-        <div class="field-label"><label for="confirm">Repite la clave</label><span class="meta" id="matchLabel"></span></div>
-        <div class="input-wrap">
-          <input type="password" id="confirm" placeholder="Confirmación" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <fieldset id="reparto" class="opciones" hidden>
+        <legend>¿Cómo lo guardo?</legend>
+        <label><input type="radio" name="reparto" value="junto" checked><span>Todo junto, en un solo fichero cifrado</span></label>
+        <label><input type="radio" name="reparto" value="separado"><span>Un fichero cifrado por cada uno</span></label>
+      </fieldset>
+    </section>
+
+    <section aria-labelledby="t-clave" id="s-clave">
+      <h2 id="t-clave">Ponle una clave</h2>
+      <p id="nota-clave" class="entrada">Solo se podrá abrir con ella. Cipher no la guarda: si la pierdes, nadie puede recuperarlo.</p>
+
+      <div id="necesita-buzon" class="aparte" hidden></div>
+
+      <div id="campo-clave">
+        <label for="clave" id="l-clave">Clave</label>
+        <div class="campo">
+          <input id="clave" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="fuerza mayusculas">
+          <button type="button" class="b texto" id="ver-clave" aria-pressed="false">Ver</button>
         </div>
-      </div>
+        <div id="medidor" class="medidor" aria-hidden="true"><i></i></div>
+        <p id="fuerza" class="ayuda" aria-live="polite"></p>
+        <p id="mayusculas" class="ayuda ojo" hidden>Tienes puestas las mayúsculas.</p>
 
-      <div class="row-actions">
-        <button class="link-btn" id="genBtn" type="button">Generar frase segura</button>
-        <button class="link-btn" id="kfBtn" type="button">+ Fichero llave</button>
-        <input type="file" id="kfInput" hidden>
-      </div>
-
-      <div class="gen-panel" id="genPanel" hidden>
-        <div class="gen-phrase" id="genPhrase"></div>
-        <div class="gen-meta">
-          <span id="genBits"></span>
-          <span class="stepper"><button type="button" id="genMinus" aria-label="Menos palabras">−</button><span id="genCount">7</span> palabras<button type="button" id="genPlus" aria-label="Más palabras">+</button></span>
-        </div>
-        <div class="gen-actions">
-          <button class="btn" type="button" id="genNew">Otra</button>
-          <button class="btn" type="button" id="genCopy">Copiar</button>
-          <button class="btn primary" type="button" id="genUse">Usar esta</button>
-        </div>
-        <p class="hint">Palabras al azar de la lista EFF (7 776 palabras, <code>crypto.getRandomValues</code>). Apúntala en papel antes de cifrar: si se pierde, no hay forma de recuperar los datos.</p>
-      </div>
-
-      <div class="keyfile" id="kfInfo" hidden>
-        <div class="glyph">⚿</div>
-        <div class="info">
-          <div class="kname" id="kfName"></div>
-          <div class="ksub" id="kfSub"></div>
-        </div>
-        <button class="btn danger" type="button" id="kfClear">Quitar</button>
-      </div>
-
-      <details class="adv" id="adv">
-        <summary><span>Opciones avanzadas</span><span class="cur" id="advCur"></span></summary>
-        <div class="adv-body">
-          <div class="opt-title">Derivación de clave (al cifrar)</div>
-          <div class="profiles" role="radiogroup" aria-label="Perfil de derivación">
-            <label class="profile"><input type="radio" name="profile" value="standard"><div class="pn">Equilibrado</div><div class="pd">Argon2id · 64 MiB · t=3 · p=4. Recomendación RFC 9106.</div></label>
-            <label class="profile"><input type="radio" name="profile" value="max"><div class="pn">Máximo</div><div class="pd">Argon2id · 256 MiB · t=4. Varios segundos; evita móviles antiguos.</div></label>
-            <label class="profile"><input type="radio" name="profile" value="compat"><div class="pn">Compatible</div><div class="pd">PBKDF2-SHA256 · 600 000 iter. Sin WebAssembly.</div></label>
+        <div id="frase" class="frase" hidden>
+          <p>Son <strong id="n-palabras"></strong> al azar, en minúsculas y sin tildes. Apúntala antes de cerrar la página: al terminar también podrás imprimirla.</p>
+          <p id="frase-entera"></p>
+          <div class="fila">
+            <button type="button" class="b chico" id="otra-frase">Otra</button>
+            <button type="button" class="b chico" id="copiar-frase">Copiar</button>
+            <button type="button" class="b chico" id="menos-palabras">Más corta</button>
+            <button type="button" class="b chico" id="mas-palabras">Más larga</button>
           </div>
-          <div class="opt-title">Sesión</div>
-          <div class="opt-row">
-            <div><div>Bloqueo automático por inactividad</div><div class="od">Borra claves, textos y resultados de la página.</div></div>
-            <select id="lockSel" aria-label="Minutos de inactividad">
-              <option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option><option value="0">Nunca</option>
-            </select>
-          </div>
-          <div class="opt-row">
-            <div><div>Limpiar portapapeles</div><div class="od">60 s después de copiar un texto descifrado.</div></div>
-            <label class="switch"><input type="checkbox" id="clipSel" aria-label="Limpiar portapapeles"><span></span></label>
-          </div>
-          <div class="opt-row" id="diskRow" hidden>
-            <div><div>Guardar directamente en una carpeta</div><div class="od">Escribe en disco por bloques: sin límite de memoria para ficheros de varios GB.</div></div>
-            <label class="switch"><input type="checkbox" id="diskSel" aria-label="Guardar en carpeta"><span></span></label>
-          </div>
+        </div>
+        <button type="button" class="b" id="crear-frase"><svg class="i" aria-hidden="true"><use href="#i-dado"/></svg><span>Crear una frase por mí</span></button>
+
+        <div id="campo-repite" hidden>
+          <label for="repite">Repite la clave</label>
+          <div class="campo"><input id="repite" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="coincide"></div>
+          <p id="coincide" class="ayuda" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div id="pide-llave" class="aparte" hidden></div>
+
+      <details id="mas" class="mas">
+        <summary><span>Más protección</span><span id="mas-resumen" class="ayuda"></span></summary>
+        <div class="ajuste">
+          <label class="palanca"><input type="checkbox" id="recuperacion" role="switch"><span class="riel"></span><b>Código de recuperación</b></label>
+          <p>Una segunda clave para guardar en papel. Si olvidas la tuya, abre lo mismo.</p>
+        </div>
+        <div class="ajuste">
+          <label class="palanca"><input type="checkbox" id="maximo" role="switch"><span class="riel"></span><b>Nivel máximo</b></label>
+          <p id="nota-maximo">Dos cifrados distintos, uno dentro del otro, y más memoria para probar cada clave.</p>
+        </div>
+        <div class="ajuste">
+          <div class="fila entre"><b>Fichero llave</b><button type="button" class="b chico" id="elegir-llave">Elegir fichero</button></div>
+          <p id="nota-llave">Además de la clave, hará falta un fichero tuyo, como una foto. Si se pierde o cambia un solo byte, no se podrá abrir.</p>
         </div>
       </details>
+      <input type="file" id="entrada-llave" hidden>
+      <input type="file" id="entrada-buzon" accept=".enc" hidden>
     </section>
 
-    <!-- 02 · CONTENIDO -->
-    <section class="block" aria-labelledby="h-content">
-      <div class="block-head" id="h-content"><span class="n">B</span><span id="contentTitle">Contenido</span><span class="rule"></span></div>
-
-      <div class="panel" id="panel-text" role="tabpanel" aria-labelledby="tab-text">
-        <div class="field">
-          <div class="field-label"><label for="textInput" id="textLabel">Texto a encriptar</label><span class="meta" id="textCount">0 caracteres</span></div>
-          <textarea id="textInput" spellcheck="false" placeholder="Escribe o pega aquí el texto…"></textarea>
-          <div class="inspect" id="textInspect"></div>
-        </div>
-      </div>
-
-      <div class="panel" id="panel-file" role="tabpanel" aria-labelledby="tab-file" hidden>
-        <div class="dropzone" id="dropzone">
-          <div class="dz-icon">⤓</div>
-          <div class="dz-text" id="dzText">Arrastra ficheros o pulsa para seleccionar</div>
-          <div class="dz-hint">Cualquier tipo y tamaño · se procesan por bloques de 1 MiB</div>
-          <input type="file" id="fileInput" multiple aria-label="Seleccionar ficheros">
-        </div>
-        <ul class="flist" id="flist"></ul>
-        <div class="flist-foot" id="flistFoot" hidden>
-          <span id="flistSum"></span>
-          <span style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn" type="button" id="dlAll" hidden>Descargar todo</button>
-            <button class="btn danger" type="button" id="clearFiles">Vaciar lista</button>
-          </span>
-        </div>
-      </div>
-    </section>
-
-    <!-- RUN -->
-    <div class="run-row">
-      <button class="run" id="runBtn" type="button" disabled>Encriptar</button>
-      <button class="cancel" id="cancelBtn" type="button" hidden>Cancelar</button>
+    <div id="error" class="aviso" role="alert" hidden></div>
+    <div class="accion">
+      <button type="button" class="b principal-b" id="accion" title="Ctrl + Intro" disabled>Cifrar</button>
+      <p id="falta" class="ayuda"></p>
     </div>
-    <div class="kbd-hint">Ctrl/⌘ + Enter</div>
+    <i id="fin" aria-hidden="true"></i>
+  </form>
 
-    <div class="progress" id="progress" hidden aria-live="polite">
-      <div class="ph"><span class="stage" id="pStage">—</span><span id="pPct"></span></div>
-      <div class="pbar" id="pBar"><i></i></div>
-      <div class="pf"><span id="pLeft"></span><span id="pRight"></span></div>
-    </div>
-
-    <div id="notice" aria-live="assertive"></div>
-
-    <div class="result" id="textResult" hidden>
-      <div class="result-head"><span class="rstate" id="trState">Cifrado</span><span class="rmeta" id="trMeta"></span></div>
-      <div class="result-body">
-        <textarea readonly id="trOut" aria-label="Resultado"></textarea>
-        <div class="out-actions">
-          <button class="btn primary" type="button" id="trCopy">Copiar</button>
-          <button class="btn" type="button" id="trSave">Descargar .txt</button>
-          <button class="btn danger" type="button" id="trClear">Borrar resultado</button>
-        </div>
-      </div>
-    </div>
-  </main>
-
-  <footer>
-    <div class="specs">
-      <div class="spec"><div class="spec-label">Cifrado</div><div class="spec-value">AES-<em>256</em>-GCM</div></div>
-      <div class="spec"><div class="spec-label">Derivación</div><div class="spec-value">Argon2<em>id</em></div></div>
-      <div class="spec"><div class="spec-label">Compromiso</div><div class="spec-value">HMAC-SHA<em>256</em></div></div>
-      <div class="spec"><div class="spec-label">Bloques</div><div class="spec-value"><em>1</em> MiB · STREAM</div></div>
-    </div>
-
-    <details class="selftest" id="stDetails">
-      <summary><span>Autotest de arranque</span><span id="stSummary">—</span></summary>
-      <ul class="st-list" id="stList"></ul>
-    </details>
-
-    <details class="selftest" id="licDetails">
-      <summary><span>Licencia y créditos</span><span>MIT</span></summary>
-      <div class="lic">
-        <p>Cipher {{VERSION}} · © 2026 Rafael Karino Arillo (rkarillo-tech) · <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">github.com/rkarillo-tech/cipher</a></p>
-        <p>Software libre con licencia MIT: puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales,
-        siempre que conserves este aviso de copyright y el texto de la licencia. Se ofrece tal cual, sin garantía de ningún tipo.</p>
-        <pre class="lic-text">{{LICENSE_MIT}}</pre>
-        <div class="lic-h">Componentes de terceros incluidos</div>
-        <ul class="lic-list">
-          <li><strong>hash-wasm</strong> 4.12 (Argon2id) — MIT © 2020 Dani Biró
-            <details><summary>Ver licencia</summary><pre class="lic-text">{{LICENSE_HASHWASM}}</pre></details></li>
-          <li><strong>Instrument Serif</strong> — © 2022 The Instrument Serif Project Authors · SIL Open Font License 1.1</li>
-          <li><strong>JetBrains Mono</strong> — © 2020 The JetBrains Mono Project Authors · SIL Open Font License 1.1
-            <details><summary>Ver licencia SIL OFL 1.1</summary><pre class="lic-text">{{LICENSE_OFL}}</pre></details></li>
-          <li><strong>EFF Large Wordlist</strong> — © Electronic Frontier Foundation · CC BY 3.0 US
-            (<a href="https://www.eff.org/dice" target="_blank" rel="noopener noreferrer">eff.org/dice</a>, usada sin cambios en las palabras)</li>
-        </ul>
-      </div>
-    </details>
-
-    <div class="footnote">
-      <p><em>Cómo funciona.</em> La clave se deriva con Argon2id (resistente a GPU y ASIC) o PBKDF2. De ese secreto, HKDF-SHA256 obtiene
-      dos subclaves independientes: una cifra con AES-256-GCM y otra firma la cabecera (HMAC). Así una clave errónea se detecta
-      al instante y la cabecera queda autenticada. El contenido se cifra en bloques de 1 MiB con nonce = prefijo aleatorio · contador ·
-      marca de último bloque: cualquier bloque alterado, reordenado o recortado hace fallar el descifrado y no se entrega nada.</p>
-      <p><em>Formato v2.</em> <code>BCPH</code> · versión · flags · KDF · parámetros · tamaño de bloque · sal (16) · prefijo de nonce (7) ·
-      compromiso (32) → metadatos cifrados (nombre, tipo, fecha, tamaño) → bloques. Abre también ficheros y mensajes del formato v1.
-      Existe una implementación de referencia en Python (<code>cipher.py</code>) que descifra todo sin navegador.</p>
-      <p><em>Fichero llave.</em> Opcional: su huella SHA-256 se mezcla con la clave. Úsalo como segundo factor y guárdalo sin modificar;
-      un solo bit distinto y el descifrado es imposible.</p>
-      <p><em>Recordatorio.</em> Sin la clave (y el fichero llave, si lo usaste) los datos son irrecuperables. No existe «olvidé mi contraseña».</p>
-      <p class="credits">Cipher {{VERSION}} · © 2026 Rafael Karino Arillo · <button class="link-inline" type="button" id="licLink">Licencia MIT</button> ·
-      <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">código fuente y descargas</a></p>    </div>
-  </footer>
+  <aside class="comprobante" aria-labelledby="t-sello">
+    <canvas id="sello" class="sello" width="300" height="300" role="img" aria-label="Sello sin estampar"></canvas>
+    <h3 id="t-sello">El sello</h3>
+    <p id="n-sello" class="ayuda">Cada cifrado lleva un dibujo irrepetible. Si tú y otra persona veis el mismo, tenéis el mismo fichero.</p>
+    <h3>Para abrirlo hará falta</h3>
+    <ul id="hara-falta" class="falta"></ul>
+  </aside>
 </div>
 
-<div class="toast" id="toast" role="status"></div>
-<div class="droppage" id="droppage" hidden>Suelta para añadir</div>
+<!-- ============ En marcha ============ -->
+<section id="v-proceso" class="ancho proceso" aria-labelledby="fase" hidden>
+  <canvas id="sello-proceso" class="sello grande" width="360" height="360" aria-hidden="true"></canvas>
+  <h2 id="fase" aria-live="polite" tabindex="-1"></h2>
+  <p id="detalle" class="ayuda"></p>
+  <button type="button" class="b" id="cancelar">Cancelar</button>
+</section>
+
+<!-- ============ Resultado ============ -->
+<section id="v-resultado" class="ancho rejilla" hidden></section>
+
+<!-- ============ Buzón ============ -->
+<section id="v-buzon" class="ancho rejilla" hidden></section>
+
+<!-- ============ Ayuda ============ -->
+<section id="v-ayuda" class="ancho lectura" hidden>
+{{AYUDA}}
+</section>
+</main>
+
+<footer class="ancho pie">
+  <p>Cipher {{VERSION}}. <span id="autotest">Comprobando este navegador…</span></p>
+  <p><button type="button" class="b texto" data-ayuda="licencia">Licencia MIT</button> <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">Código fuente</a></p>
+</footer>
+
+<!-- ============ Ventanas ============ -->
+<dialog id="ajustes" aria-labelledby="t-ajustes">
+  <form method="dialog">
+    <h2 id="t-ajustes">Ajustes</h2>
+    <fieldset class="opciones"><legend>Luz</legend>
+      <label><input type="radio" name="tema" value=""><span>La del sistema</span></label>
+      <label><input type="radio" name="tema" value="claro"><span>Natural</span></label>
+      <label><input type="radio" name="tema" value="uv"><span>Ultravioleta (oscuro)</span></label>
+    </fieldset>
+    <div class="campo"><label for="espera">Si no toco nada, borrarlo todo de la pantalla</label>
+    <select id="espera"><option value="2">a los 2 minutos</option><option value="5">a los 5 minutos</option><option value="10">a los 10 minutos</option><option value="30">a la media hora</option><option value="0">nunca</option></select></div>
+    <label class="palanca"><input type="checkbox" id="portapapeles" role="switch"><span class="riel"></span><b>Vaciar el portapapeles un minuto después de copiar una clave o un texto abierto</b></label>
+    <div class="fila"><button type="button" class="b principal-b" id="cerrar-ajustes">Hecho</button></div>
+  </form>
+</dialog>
+<dialog id="ventana" aria-labelledby="t-ventana"></dialog>
+<dialog id="visor" class="visor" aria-labelledby="t-visor"></dialog>
+<div id="voz" class="fuera" role="status"></div>
+<div id="toast" class="toast" popover="manual" aria-hidden="true"></div>
+<div id="hoja-impresa" class="impresa" aria-hidden="true"></div>
 
 <script type="application/json" id="kat">{{KAT}}</script>
-<script type="text/plain" id="wordlist">{{WORDLIST}}</script>
-<script id="hashwasm-src">{{HASHWASM}}</script>
-<script id="engine-src">{{ENGINE}}</script>
-<script type="text/plain" id="worker-src">{{WORKER}}</script>
-<script>{{APP}}</script>
+<script type="text/plain" id="palabras">{{PALABRAS}}</script>
+<script type="text/plain" id="diccionario">{{DICCIONARIO}}</script>
+<script type="text/plain" id="sobre-visor">{{SOBRE_JS}}</script>
+<script type="application/json" id="sobre-plantilla">{{SOBRE_HTML}}</script>
+<script id="vendor-core">{{VENDOR_CORE}}</script>
+<script id="vendor-pq">{{VENDOR_PQ}}</script>
+<script id="vendor-qr">{{VENDOR_QR}}</script>
+<script id="motor">{{ENGINE}}</script>
+<script id="trabajador">{{WORKER}}</script>
+<script id="guilloche">{{GUILLOCHE}}</script>
+<script id="comun">{{COMUN}}</script>
+<script id="aplicacion">{{APP}}</script>
 </body>
 </html>

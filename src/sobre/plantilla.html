@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!-- Sobre de Cipher: ábrelo en un navegador y escribe la clave.
+https://github.com/rkarillo-tech/cipher
+
+{{CREDITOS}}
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Sobre cifrado</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{{ICON_SVG}}">
+<style>{{CSS}}</style>
+</head>
+<body>
+<main>
+  <canvas id="sello" class="sello" width="240" height="240" role="img" aria-label="Sello"></canvas>
+  <p id="numero" class="numero"></p>
+  <form id="cerrado" autocomplete="off" novalidate>
+    <h1>Un sobre cifrado</h1>
+    <p id="intro">Escribe la clave que te hayan dado. Se abre aquí mismo, en tu equipo, sin conectarse a nada.</p>
+    <label for="clave" id="l-clave">Clave</label>
+    <div class="campo"><input id="clave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus><button type="button" id="ver">Ver</button></div>
+    <div id="con-llave" hidden><p>También hace falta el fichero llave.</p><button type="button" id="elegir-llave">Elegir el fichero llave</button><input type="file" id="llave" hidden></div>
+    <p id="mensaje" role="alert"></p>
+    <button type="button" id="abrir" class="principal">Abrir</button>
+  </form>
+  <section id="abierto" hidden></section>
+  <footer>Hecho con <a href="https://rkarillo-tech.github.io/cipher/" target="_blank" rel="noopener noreferrer">Cipher</a>. Ahí también se puede abrir.</footer>
+</main>
+<div id="voz" class="fuera" role="status"></div>
+<div id="toast" popover="manual" aria-hidden="true"></div>
+<script type="text/plain" id="contenido">%%CONTENIDO%%</script>
+<script id="vendor-core">%%vendor-core%%</script>
+<script id="motor">%%motor%%</script>
+<script id="trabajador">%%trabajador%%</script>
+<script id="guilloche">%%guilloche%%</script>
+<script id="comun">%%comun%%</script>
+<script id="aplicacion">%%sobre-visor%%</script>
+</body>
+</html>
