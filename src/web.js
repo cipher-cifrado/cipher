@@ -9,7 +9,7 @@ if ('serviceWorker' in navigator) {
       const ch = new MessageChannel();
       ch.port1.onmessage = (e) => {
         if (e.data.text) { ui.texto.value = e.data.text; ui.texto.dispatchEvent(new Event('input')); }
-        if (e.data.files.length) addFiles(e.data.files.map((file) => ({ file })));
+        if (e.data.files.length) receive(e.data.files.map((file) => ({ file })));
       };
       r.active.postMessage('compartido', [ch.port2]);
     });
@@ -17,7 +17,7 @@ if ('serviceWorker' in navigator) {
 }
 if (window.launchQueue) {
   launchQueue.setConsumer(async (p) => {
-    if (p.files && p.files.length) addFiles(await Promise.all(p.files.map(async (h) => ({ file: await h.getFile() }))));
+    if (p.files && p.files.length) receive(await Promise.all(p.files.map(async (h) => ({ file: await h.getFile() }))));
   });
 }
 let installPrompt = null;

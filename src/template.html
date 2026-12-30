@@ -37,6 +37,7 @@
   <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.8"/><circle cx="8" cy="17" r="2.8"/></symbol>
   <symbol id="i-bien" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
   <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.5v.01"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/></symbol>
   <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-sigue" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 </svg>
@@ -60,6 +61,7 @@
 </nav>
 
 <div id="grave" class="ancho grave" role="alert" hidden></div>
+<div id="nota" class="ancho" role="status" hidden></div>
 
 <!-- ============ Cifrar o abrir ============ -->
 <main>
@@ -160,7 +162,7 @@
   <aside class="comprobante" aria-labelledby="t-sello">
     <canvas id="sello" class="sello" width="300" height="300" role="img" aria-label="Sello sin estampar"></canvas>
     <h3 id="t-sello">El sello</h3>
-    <p id="n-sello" class="ayuda">Cada cifrado lleva un dibujo irrepetible. Si tú y otra persona veis el mismo, tenéis el mismo fichero.</p>
+    <p id="n-sello" class="ayuda">Es como la matrícula de lo que cifres: un dibujo distinto cada vez, para reconocerlo de un vistazo. No dice nada de lo que hay dentro ni hay que guardarlo.</p>
     <h3>Para abrirlo hará falta</h3>
     <ul id="hara-falta" class="falta"></ul>
   </aside>
@@ -205,7 +207,7 @@
     </fieldset>
     <div class="campo"><label for="espera">Si no toco nada, borrarlo todo de la pantalla</label>
     <select id="espera"><option value="2">a los 2 minutos</option><option value="5">a los 5 minutos</option><option value="10">a los 10 minutos</option><option value="30">a la media hora</option><option value="0">nunca</option></select></div>
-    <label class="palanca"><input type="checkbox" id="portapapeles" role="switch"><span class="riel"></span><b>Vaciar el portapapeles un minuto después de copiar una clave o un texto abierto</b></label>
+    <label class="palanca"><input type="checkbox" id="portapapeles" role="switch"><span class="riel"></span><b>Vaciar el portapapeles al minuto de copiar una clave o un texto abierto, si esta página sigue delante</b></label>
     <div class="fila"><button type="button" class="b principal-b" id="cerrar-ajustes">Hecho</button></div>
   </form>
 </dialog>

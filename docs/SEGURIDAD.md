@@ -37,7 +37,15 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 
 **El sello no es un secreto ni una firma.** Sale de un identificador público. Sirve para no confundirse de fichero. Que nadie lo ha tocado lo garantiza el cifrado, no el dibujo. En los buzones sí es la forma de comprobar que el enlace es auténtico: compara sus 16 cifras con su dueño por otro camino, por ejemplo por teléfono.
 
-**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original. Alguien que pueda escribir en la copia podría borrar ficheros o reponer una versión antigua de uno; «Comprobar que todo se abre» lo detecta, salvo que haya repuesto también un índice antiguo: entonces verías la copia entera tal como estaba ese día.
+**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original.
+
+Si un virus estropea tus originales, la siguiente actualización no se lleva por delante la copia: los de antes siguen en ella hasta que pidas borrarlos. Si el virus llega también a la carpeta de la copia, solo te queda lo que guarde la nube en su papelera o en su historial.
+
+Alguien que pueda escribir en la copia podría borrar ficheros, y Cipher avisa de los que falten. También podría reponer una versión antigua de uno, y lo detecta «Comprobar que todo se abre». Si repone además un índice antiguo, verías la copia tal como estaba ese día; Cipher lo nota si la última la hiciste desde ese mismo navegador.
+
+Al cambiar la clave de una copia, los ficheros reciben una cerradura nueva, pero su clave interna es la misma. Google Drive y otras nubes guardan un tiempo lo que había antes, y eso se abre con la clave antigua. Si crees que alguien la conoce, haz una copia nueva y borra la anterior.
+
+«Cifrar automáticamente lo nuevo» mantiene la copia abierta, y con ella lo que sale de la clave, en la memoria del navegador. Al rato de no tocar nada se oculta lo que hay en ella, y para volver a verlo se pide la clave.
 
 Una copia en la nube no sustituye a otra en casa: si pierdes la clave, o alguien vacía tu cuenta, te quedas sin ella.
 
@@ -47,11 +55,18 @@ Una copia en la nube no sustituye a otra en casa: si pierdes la clave, o alguien
 - **Tiene prohibido conectarse a ningún sitio.** Lo dice su política de seguridad (CSP) y lo hace cumplir el navegador. Es una segunda barrera: una política así no impide que un código ajeno te lleve a otra página, y por eso la primera es que no pueda haberlo.
 - **No guarda nada tuyo.** En el navegador solo quedan los ajustes, el acceso a las carpetas de tus copias y, si lo pides, tus buzones, cifrados. Las claves, nunca.
 - **Se comprueba a sí misma** cada vez que se abre, con resultados calculados por la implementación en Python. Si algo no cuadra, no deja cifrar.
-- **Borra la pantalla** si pasan diez minutos sin tocar nada, y vacía el portapapeles un minuto después de copiar una clave.
+- **Borra la pantalla** si pasan diez minutos sin tocar nada.
+- **Vacía el portapapeles** un minuto después de copiar una clave, si la página sigue delante. Los navegadores no dejan hacerlo desde el fondo, y Firefox y Safari, nunca; en esos casos, avisa.
 
 Un programa en JavaScript no puede garantizar que una clave desaparezca de la memoria. Cipher sobrescribe lo que puede; el resto se va al cerrar la pestaña.
 
-**La web o el fichero.** Al usar la web confías en que GitHub sirva cada vez el mismo código. Con el fichero descargado usas siempre la misma copia, y la puedes comprobar.
+### La web o el fichero
+
+Al usar la web confías en que GitHub sirva cada vez el mismo código. Con el fichero descargado usas siempre la misma copia, y la puedes comprobar.
+
+A cambio, en un navegador todas las páginas abiertas desde el disco comparten el almacenamiento y los permisos. Si Cipher recordase ahí el acceso a tus carpetas, otra página guardada en tu ordenador, como el adjunto de un correo, podría leerlas mientras lo tienes abierto. Por eso el fichero descargado no recuerda las copias. (La versión 2.1.0 sí lo hacía. La 2.2.0 borra lo que hubiera guardado.)
+
+En la web, el almacenamiento es común a las páginas de `rkarillo-tech.github.io`, todas del mismo autor.
 
 ## Comprobar que tu copia es buena
 

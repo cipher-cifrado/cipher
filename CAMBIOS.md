@@ -1,5 +1,45 @@
 # Cambios
 
+## 2.2.0
+
+Una revisión a fondo, sobre todo de las copias de carpetas. **Si usas las copias, actualiza:** arregla tres casos en los que se podía perder algo o quedar a la vista.
+
+### Arreglos importantes
+
+- **Otro fichero con el mismo nombre ya no machaca al anterior.** Si vaciabas la carpeta y más tarde metías otra «factura.pdf», la copia se quedaba solo con la última. Ahora guarda las dos.
+- **El fichero descargado ya no recuerda las carpetas de tus copias.** Los navegadores comparten ese recuerdo entre todas las páginas abiertas desde el disco, y otra página guardada en tu ordenador podía leer tu carpeta mientras tenías Cipher abierto. En la web no pasaba, y ahí se siguen recordando.
+- **Un `.txt` que llevaba dentro un mensaje cifrado** perdía el resto del texto al volver a cifrarlo. Ahora va entero.
+
+### Copias de carpetas
+
+- **Cifrar automáticamente lo nuevo.** Si lo activas, lo que metas en tu carpeta se cifra solo a los pocos segundos, mientras tengas la copia abierta.
+- **Versiones anteriores.** Si un fichero cambia, la copia guarda también cómo estaba antes. Lo tienes en el reloj, al lado de su nombre.
+- **Cambiar la clave** de la copia entera. Si se corta a medias, se puede terminar después.
+- Se ve de un vistazo qué carpeta sigue sin cifrar y cuál es la cifrada, y se puede cambiar la original si la has movido.
+- Lo que ya solo está en la copia se puede recuperar aparte. Antes de borrarlo, avisa de que podría ser lo único que te queda.
+- Al recuperar, todo va a una carpeta nueva en vez de mezclarse con lo que hubiera.
+- Si te equivocas de clave, la vuelve a pedir en vez de empezar de cero.
+- Una carpeta que no se deja leer ya no para la copia entera. Si otro programa tiene cogido un fichero, insiste.
+- Avisa si falta algo en la copia, o si es más antigua que la última que hiciste.
+- El código de recuperación se enseña antes de empezar: una copia larga podía borrarlo de la pantalla sin que lo vieras.
+
+### Lo demás
+
+- Los ficheros cuyo nombre empieza por un punto, como `.env`, ya no lo pierden al recuperarlos.
+- Al cambiar la clave de algo que tenía fichero llave, sigue haciendo falta. Antes dejaba de pedirse sin avisar.
+- Cipher avisa un minuto antes de borrar la pantalla, explica al volver por qué la ha borrado y no la borra a mitad de un vídeo.
+- Si lo que acabas de cifrar no está guardado, pregunta antes de cerrarlo.
+- Lo del portapapeles se cuenta como es: solo se vacía si la página sigue delante.
+- El sello y el buzón se explican mejor.
+- `cipher.py`: si un fichero está dañado, saca los demás y dice cuál es. Recupera también las versiones anteriores y no se atasca con lo que ya estaba recuperado.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+- `SHA256SUMS.txt`: las huellas, para comprobar que tu copia es buena.
+
 ## 2.1.0
 
 ### Copias cifradas de una carpeta

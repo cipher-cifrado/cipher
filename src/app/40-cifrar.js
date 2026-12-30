@@ -14,14 +14,22 @@ function show(view) {
 const focusTitle = (id) => { const h = document.getElementById(id); if (h) h.focus({ preventScroll: true }); };
 
 /* Ventana con una pregunta. Devuelve el valor del botón pulsado, o null si se cierra. */
+let answer = null; // el que contesta a la pregunta que haya en pantalla
 function ask(title, body, actions) {
+  if (answer) answer(null);
   return new Promise((resolve) => {
     const d = $('#ventana');
-    let value = null;
-    const close = (v) => { value = v; d.close(); };
+    const mine = (v) => {
+      if (answer !== mine) return;
+      answer = null;
+      d.close();
+      d.replaceChildren();
+      resolve(v);
+    };
+    answer = mine;
     d.replaceChildren(el('div', null, el('h2', { id: 't-ventana', text: title }), ...body,
-      el('div', { class: 'fila' }, actions.map((a) => button(a.label, async () => { if (a.check && !(await a.check())) return; close(a.value); }, { class: 'b' + (a.main ? ' principal-b' : ''), autofocus: a.main })))));
-    d.onclose = () => { d.replaceChildren(); resolve(value); };
+      el('div', { class: 'fila' }, actions.map((a) => button(a.label, async () => { if (a.check && !(await a.check())) return; mine(a.value); }, { class: 'b' + (a.main ? ' principal-b' : ''), autofocus: a.main })))));
+    d.onclose = () => { if (!d.open) mine(null); }; // el aviso de cierre de la anterior puede llegar con esta ya abierta
     d.showModal();
   });
 }
@@ -60,7 +68,7 @@ const progress = {
   stop() { cancelAnimationFrame(this.frame); },
 };
 function startTask() {
-  const task = new Task();
+  const task = new Task(progress);
   S.task = task;
   showError(null);
   show('proceso');
@@ -79,7 +87,7 @@ function suggestedName(items) {
 }
 function toEntries(items, text) {
   const names = uniqueNames(items.map((i) => i.path));
-  return [...(text ? [{ kind: 'note', data: te.encode(text) }] : []), ...items.map((i, k) => ({ name: names[k], type: i.file.type, mtime: i.file.lastModified, data: i.file }))];
+  return [...(text ? [{ kind: 'note', data: te.encode(text) }] : []), ...items.map((i, k) => ({ name: names[k], type: whole(i).type, mtime: whole(i).lastModified, data: whole(i) }))];
 }
 
 /* Avisa si la clave es fácil. Devuelve si se puede seguir con ella. */
@@ -97,44 +105,25 @@ async function encryptNow() {
   const items = S.items.slice();
   const text = hasText() ? ui.texto.value : '';
   const groups = separate() ? items.map((i) => [i]) : [items];
-  const total = items.reduce((a, i) => a + i.file.size, 0);
+  const total = items.reduce((a, i) => a + whole(i).size, 0);
   let handle = null;
   if (groups.length === 1 && total > BIG && window.showSaveFilePicker) {
     try { handle = await showSaveFilePicker({ suggestedName: suggestedName(items) + '.enc' }); } catch (e) { return; }
   }
   const level = C.LEVELS[ui.maximo.checked ? 'maximo' : 'alto'];
-  let kdf = Object.assign({ salt: C.random(16) }, level.kdf);
   const task = startTask();
   const outputs = [];
   let sink = null;
-  let code = '';
   try {
-    progress.start(S.nextId, S.to ? 1 : stretchTime(kdf), total, level.suite === 2);
-    const locks = [];
-    if (S.to) locks.push({ type: 'mailbox', publicKey: S.to.publicKey });
-    else {
-      progress.key(stretchTime(kdf));
-      let master;
-      for (;;) {
-        try { master = await stretch(kdf, key, 3, task); break; } catch (e) { // poca memoria: se baja un escalón
-          if (e.code !== 'MEMORY' || kdf.p1 <= 65536) throw e;
-          kdf = Object.assign({}, kdf, { p1: kdf.p1 / 2 });
-        }
-      }
-      locks.push({ type: 'password', master, kdf, keyfile: S.keyfile && S.keyfile.digest });
-      if (ui.recuperacion.checked) {
-        code = C.newRecoveryCode();
-        const k = Object.assign({ salt: C.random(16) }, C.RECOVERY_KDF);
-        locks.push({ type: 'password', master: await stretch(k, code, 3, task), kdf: k, recovery: true });
-      }
-    }
+    progress.start(S.nextId, S.to ? 1 : stretchTime(level.kdf), total, level.suite === 2);
+    const { locks, code, lowered } = S.to ? { locks: [{ type: 'mailbox', publicKey: S.to.publicKey }], code: '' } : await makeLocks(key, ui.recuperacion.checked, level, task, S.keyfile);
     let before = 0;
     for (const group of groups) {
       task.check();
       const id = outputs.length ? C.random(16) : S.nextId;
       progress.id = id;
       sink = handle ? new FileSink(handle) : new MemorySink();
-      const size = group.reduce((a, i) => a + i.file.size, 0) + text.length;
+      const size = group.reduce((a, i) => a + whole(i).size, 0) + text.length;
       const tick = (title, from, to) => (d, t) => progress.data(title, Math.min(total, before + (d / t) * size), total, (before + (from + (to - from) * (d / t)) * size) / Math.max(1, total + text.length));
       const m = task.motor();
       const r = await m.call('create', { entries: toEntries(group, text), locks, suite: level.suite, created: Date.now(), id }, {
@@ -150,7 +139,7 @@ async function encryptNow() {
     }
     S.result = {
       kind: 'cifrado', outputs, code, key, phrase: !!S.phrase && S.phrase.text === key, message: !items.length, files: items.length,
-      keyfile: S.to ? null : S.keyfile, to: S.to, onDisk: !!handle, lowered: kdf.p1 < level.kdf.p1, max: level.suite === 2, when: Date.now(),
+      keyfile: S.to ? null : S.keyfile, to: S.to, onDisk: !!handle, lowered, max: level.suite === 2, when: Date.now(),
     };
     S.nextId = C.random(16);
     endTask();
@@ -192,16 +181,24 @@ function keyFields(id, label) {
     },
   };
 }
-/* Las cerraduras de esos casos: la clave y, si se pide, un código de recuperación. */
-async function makeLocks(key, recovery, level, task) {
-  const kdf = Object.assign({ salt: C.random(16) }, level.kdf);
+/* Las cerraduras: la clave, con su fichero llave si lo hay, y si se pide, un código de recuperación. */
+async function makeLocks(key, recovery, level, task, keyfile) {
+  let kdf = Object.assign({ salt: C.random(16) }, level.kdf);
+  let master;
   progress.key(stretchTime(kdf));
-  const locks = [{ type: 'password', master: await stretch(kdf, key, 3, task), kdf }];
-  if (!recovery) return { locks, code: '' };
+  while (!master) {
+    try { master = await stretch(kdf, key, 3, task); } catch (e) { // poca memoria: se baja un escalón
+      if (e.code !== 'MEMORY' || kdf.p1 <= 65536) throw e;
+      kdf = Object.assign({}, kdf, { p1: kdf.p1 / 2 });
+    }
+  }
+  const locks = [{ type: 'password', master, kdf, keyfile: keyfile ? keyfile.digest : undefined }];
+  const lowered = kdf.p1 < level.kdf.p1;
+  if (!recovery) return { locks, code: '', lowered };
   const code = C.newRecoveryCode();
   const cheap = Object.assign({ salt: C.random(16) }, C.RECOVERY_KDF);
   locks.push({ type: 'password', master: await stretch(cheap, code, 3, task), kdf: cheap, recovery: true });
-  return { locks, code };
+  return { locks, code, lowered };
 }
 
 /* ---------- Frase creada por la aplicación ---------- */

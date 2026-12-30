@@ -156,6 +156,8 @@ details[open] > summary::before { rotate: 45deg; translate: 0 -3px; }
 .aviso.suave { border-color: var(--ojo); background: color-mix(in srgb, var(--ojo) 10%, transparent); }
 .aviso.suave strong { color: var(--ojo); }
 .grave { margin-top: 24px; padding-block: 14px; font-weight: 600; color: var(--mal); }
+#nota { margin-top: 24px; }
+#nota .aviso { background-color: var(--papel); background-image: linear-gradient(color-mix(in srgb, var(--ojo) 10%, transparent) 0 0); }
 
 /* ---------- sello y comprobante ---------- */
 .sello { display: block; width: 100%; aspect-ratio: 1; height: auto; }
@@ -189,6 +191,12 @@ details[open] > summary::before { rotate: 45deg; translate: 0 -3px; }
 .eleccion .b { min-width: 190px; justify-content: flex-start; }
 .eleccion p { min-width: 0; }
 .eleccion p:empty { display: block; }
+.lugares { display: grid; width: 100%; }
+.lugares > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 0 14px; min-height: 42px; }
+.lugares dt { color: var(--tinta2); }
+.lugares dd { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vigilar .aviso { margin-block: 6px 12px; }
+dialog .codigo { font-size: clamp(15px, 4.2vw, 20px); }
 .con-sufijo { display: flex; align-items: stretch; margin-top: 6px; width: 100%; }
 .con-sufijo input { border-radius: 8px 0 0 8px; }
 .con-sufijo span { display: grid; place-items: center; padding: 0 14px; color: var(--tinta2); border: 1.5px solid var(--linea2); border-left: 0; border-radius: 0 8px 8px 0; }
@@ -261,6 +269,8 @@ dialog .b { justify-self: start; }
   .menu .ancho { gap: 13px; }
   #borrar-todo span { display: none; }
   .eleccion { grid-template-columns: minmax(0, 1fr); }
+  .lugares { gap: 8px; }
+  .lugares > div { grid-template-columns: minmax(0, 1fr); }
   dialog { padding: 20px; }
 }
 @media (max-width: 380px) { .menu .ancho { gap: 10px; padding-inline: 12px; } .menu button { font-size: 15.5px; } }

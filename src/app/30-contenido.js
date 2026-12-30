@@ -18,6 +18,7 @@ for (const id of ['formulario', 'hoja', 'texto', 'lista', 'mezcla', 'resumen', '
 const formSeal = new Seal(ui.sello);
 
 const sealedItems = () => S.items.filter((i) => i.info);
+const whole = (i) => i.original || i.file; // un .txt con un mensaje cifrado dentro lleva más cosas: al cifrarlo, va entero
 const plainItems = () => S.items.filter((i) => !i.info);
 const hasText = () => ui.texto.value.trim() !== '';
 function mode() {
@@ -43,7 +44,7 @@ async function addFiles(list) { // [{ file, path }]
         if (head.length === 5 && head[0] === 0x42 && head[1] === 0x43 && head[2] === 0x50 && head[3] === 0x48) item.info = await C.inspect(file);
         else if (file.size < 3e6 && /^(txt|eml|md|text|asc)$/.test(ext) || file.size < 9e7 && /^html?$/.test(ext) && /<\x21-- Sobre de Cipher/.test(await file.slice(0, 400).text())) {
           const b = ext.startsWith('htm') ? envelopeContent(await file.text()) : C.findMessage(await file.text());
-          if (b) { item.file = new Blob([b]); item.info = await C.inspect(b); }
+          if (b) { item.info = await C.inspect(b); item.original = file; item.file = new Blob([b]); }
         }
       }
     } catch (e) {
@@ -90,7 +91,7 @@ function itemRow(item) {
   return el('li', null,
     item.info ? Seal.of(item.info.id, 1, 'mini') : icon(item.bad ? 'aviso' : 'fichero'),
     el('div', { class: 'nombre' }, el('span', { text: baseName(item.path).replace(HIDDEN, ''), title: item.path }), sub && el('small', { text: sub })),
-    el('span', { class: 'cuanto', text: bytes(item.file.size) }),
+    el('span', { class: 'cuanto', text: bytes((mode() === 'abrir' ? item.file : whole(item)).size) }),
     el('button', { type: 'button', class: 'redondo', 'aria-label': 'Quitar ' + baseName(item.path), onclick: () => { S.items = S.items.filter((x) => x !== item); render(); } }, icon('quitar')));
 }
 function neededToOpen(o) { // la lista de lo que hará falta para abrirlo
@@ -123,7 +124,7 @@ function render() {
   const some = shown.slice(0, 150);
   ui.lista.replaceChildren(...some.map(itemRow), ...(shown.length > some.length ? [el('li', { class: 'ayuda', text: 'y ' + (shown.length - some.length) + ' más' })] : []));
   if (shown.length) ui.hoja.dataset.ficheros = ''; else delete ui.hoja.dataset.ficheros;
-  const total = shown.reduce((a, i) => a + i.file.size, 0);
+  const total = shown.reduce((a, i) => a + (opening ? i.file : whole(i)).size, 0);
   ui.resumen.textContent = shown.length > 1 ? plural(shown.length, 'fichero', 'ficheros') + ', ' + bytes(total) : '';
   ui.vaciar.hidden = isEmpty();
   $('#elegir-carpeta').hidden = opening || !canPickFolder;
@@ -131,11 +132,12 @@ function render() {
 
   // --- mezclas
   ui.mezcla.replaceChildren();
+  const inText = sealed.length === 1 && sealed[0].original && !/^html?$/.test(extension(sealed[0].path)); // un mensaje dentro de un .txt
   if (sealed.length && !opening) {
-    ui.mezcla.append(sealed.length === 1 ? 'Uno de los ficheros ya está cifrado. ' : sealed.length + ' de los ficheros ya están cifrados. ',
+    ui.mezcla.append(inText ? 'Uno de los ficheros lleva dentro un mensaje cifrado. ' : sealed.length === 1 ? 'Uno de los ficheros ya está cifrado. ' : sealed.length + ' de los ficheros ya están cifrados. ',
       button(sealed.length === 1 ? 'Abrir solo ese' : 'Abrir solo esos', () => { S.wrap = false; S.onlySealed = true; render(); }, { class: 'b texto' }));
   } else if (opening) {
-    ui.mezcla.append(button('Volver a cifrarlo en vez de abrirlo', () => { S.wrap = true; S.onlySealed = false; render(); }, { class: 'b texto' }));
+    ui.mezcla.append(button(inText ? 'Cifrar el fichero entero en vez de abrir el mensaje que lleva' : 'Volver a cifrarlo en vez de abrirlo', () => { S.wrap = true; S.onlySealed = false; render(); }, { class: 'b texto' }));
   }
   ui.mezcla.hidden = !ui.mezcla.childNodes.length;
   ui.reparto.hidden = opening || S.items.length < 2 || hasText() || !!S.to;
@@ -165,7 +167,7 @@ function render() {
   formSeal.set(opening ? first.id : S.nextId, opening ? 1 : 0);
   ui.sello.setAttribute('aria-label', opening ? 'Sello ' + sealNumber(first.id) : 'Sello sin estampar');
   $('#t-sello').textContent = opening ? 'Sello ' + sealNumber(first.id) : 'El sello';
-  $('#n-sello').textContent = opening ? 'Es el mismo que vio quien lo cifró.' : 'Cada cifrado lleva un dibujo irrepetible. Si tú y otra persona veis el mismo, tenéis el mismo fichero.';
+  $('#n-sello').textContent = opening ? 'Es la matrícula de este cifrado, la misma que salió al cifrarlo.' : 'Es como la matrícula de lo que cifres: un dibujo distinto cada vez, para reconocerlo de un vistazo. No dice nada de lo que hay dentro ni hay que guardarlo.';
   $('#hara-falta').replaceChildren(...(opening
     ? neededToOpen({ key: sealed.some((i) => i.info.password), keyfile: sealed.some((i) => i.info.keyfile), mailbox: boxOnly && 'quien lo recibe', recovery: sealed.some((i) => i.info.recovery) })
     : neededToOpen({ items: hasText() && !S.items.length ? 'El mensaje cifrado' : separate() ? 'Los ficheros .enc' : 'El fichero .enc', key: !S.to, keyfile: S.keyfile && S.keyfile.name, mailbox: S.to && S.to.name, recovery: ui.recuperacion.checked })));

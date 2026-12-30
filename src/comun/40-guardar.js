@@ -12,7 +12,7 @@ class MemorySink {
 }
 class FileSink { // directo a disco: no ocupa memoria por grande que sea
   constructor(handle) { this.handle = handle; this.size = 0; }
-  async write(c) { if (!this.w) this.w = await this.handle.createWritable(); await this.w.write(c); this.size += c.length; }
+  async write(c) { if (!this.w) this.w = await this.handle.createWritable(); await this.w.write(c); this.size += c.size === undefined ? c.length : c.size; }
   async finish() { if (!this.w) this.w = await this.handle.createWritable(); await this.w.close(); return this.handle.getFile(); }
   async abort() { try { if (this.w) await this.w.abort(); } catch (e) { /* ya estaba cerrado */ } }
 }
@@ -86,40 +86,45 @@ async function entryBlob(motor, sid, index, type, onProgress) {
   await motor.call('read', { sid, index }, { chunk: (c) => sink.write(c), progress: onProgress });
   return sink.finish(type);
 }
-/* files: [{ sid, index, name, size, mtime }]. Con carpeta elegida escribe directamente; si no, un ZIP. */
+const FATAL = ['QuotaExceededError', 'NotAllowedError', 'SecurityError']; // si pasa con un fichero, pasará con todos
+async function freeName(dir, name) { // uno que no esté ya en la carpeta: no se pisa nada
+  for (let k = 1; ; k++) {
+    const dot = name.lastIndexOf('.');
+    const n = k === 1 ? name : dot > 0 ? name.slice(0, dot) + ' (' + k + ')' + name.slice(dot) : name + ' (' + k + ')';
+    try { await dir.getFileHandle(n); } catch (e) { if (e.name === 'NotFoundError') return n; if (e.name !== 'TypeMismatchError') throw e; }
+  }
+}
+/* files: [{ sid, index, name, size, mtime }]. Con carpeta elegida escribe directamente; si no, un ZIP.
+ * En una carpeta, si uno no se puede guardar se sigue con los demás. Devuelve los que han fallado: [{ path, error }]. */
 async function saveMany(motor, files, folder, zipName, onProgress) {
   const total = files.reduce((a, f) => a + f.size, 0);
   let done = 0;
   const tick = (f) => (d) => onProgress && onProgress(done + d, total, f);
   const names = uniqueNames(files.map((f) => safePath(f.name)));
-  if (!folder) {
-    const zip = new Zip();
-    for (const [i, f] of files.entries()) {
-      zip.begin(names[i], f.mtime);
-      await motor.call('read', { sid: f.sid, index: f.index }, { chunk: (c) => zip.write(c), progress: tick(f) });
-      await zip.end();
-      done += f.size;
-    }
-    saveBlob(zip.finish(), zipName + '.zip');
-    return;
-  }
+  const failed = [];
+  const zip = folder ? null : new Zip();
   for (const [i, f] of files.entries()) {
-    const parts = names[i].split('/');
+    const read = (to) => motor.call('read', { sid: f.sid, index: f.index }, { chunk: (c) => to.write(c), progress: tick(f) });
+    if (zip) { zip.begin(names[i], f.mtime); await read(zip); await zip.end(); done += f.size; continue; }
+    let sink = null;
     let dir = folder;
-    for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p, { create: true });
-    let name = parts[parts.length - 1];
-    for (let k = 2; ; k++) { // no pisar nada que ya esté
-      try { await dir.getFileHandle(name); } catch (e) { if (e.name === 'NotFoundError') break; throw e; }
-      const dot = parts[parts.length - 1].lastIndexOf('.');
-      name = dot > 0 ? parts[parts.length - 1].slice(0, dot) + ' (' + k + ')' + parts[parts.length - 1].slice(dot) : parts[parts.length - 1] + ' (' + k + ')';
-    }
-    const sink = new FileSink(await dir.getFileHandle(name, { create: true }));
+    let name = '';
     try {
-      await motor.call('read', { sid: f.sid, index: f.index }, { chunk: (c) => sink.write(c), progress: tick(f) });
+      const parts = names[i].split('/');
+      for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p, { create: true });
+      name = await freeName(dir, parts[parts.length - 1]);
+      sink = new FileSink(await dir.getFileHandle(name, { create: true }));
+      await read(sink);
       await sink.finish();
-    } catch (e) { await sink.abort(); await dir.removeEntry(name).catch(() => {}); throw e; }
+    } catch (e) {
+      if (sink) { await sink.abort(); await dir.removeEntry(name).catch(() => {}); }
+      if (e.code === 'ABORTED' || FATAL.includes(e.name)) throw e;
+      failed.push({ path: f.name, error: e });
+    }
     done += f.size;
   }
+  if (zip) saveBlob(zip.finish(), zipName + '.zip');
+  return failed;
 }
 
 /* ---------- Qué se puede ver sin guardarlo ---------- */

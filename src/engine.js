@@ -64,6 +64,8 @@
     ABORTED: 'Cancelado.',
     NOT_COPY: 'En esa carpeta no hay ninguna copia de Cipher.',
     NOT_THIS_COPY: 'Ese fichero no es de esta copia.',
+    BUSY: 'Esta copia ya se está usando en otra pestaña. Espera a que termine.',
+    KEY_CHANGED: 'La clave de esta copia se ha cambiado desde otro sitio. Ciérrala y ábrela con la nueva.',
     PARAMS: 'Faltan datos para cifrar.',
     UNEXPECTED: 'Ha ocurrido un error que Cipher no esperaba.',
   };

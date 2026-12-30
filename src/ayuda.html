@@ -23,16 +23,28 @@
   <details><summary>¿Cómo guardo mis cosas cifradas en Google Drive?</summary>
     <ul>
       <li><strong>Algo suelto:</strong> cífralo y sube el <code>.enc</code>.</li>
-      <li><strong>Una carpeta entera:</strong> en «Copias», elige tu carpeta y la de Google Drive en tu ordenador. Cada vez que pulses «Actualizar», se cifrará lo nuevo.</li>
+      <li><strong>Una carpeta entera:</strong> en «Copias», elige tu carpeta y la de Google Drive en tu ordenador.</li>
     </ul>
     <p>Tu carpeta original tiene que estar fuera de Drive. Si está dentro, se sube sin cifrar.</p>
     <p>Para abrir algo desde el móvil, descarga <code>indice.enc</code>, ábrelo aquí y busca el fichero: te dirá cuál tienes que descargar.</p>
+  </details>
+  <details><summary>¿Cómo funciona la copia de una carpeta?</summary>
+    <ul>
+      <li><strong>Tu carpeta no cambia.</strong> Sigue donde estaba, sin cifrar. Lo cifrado está en la otra, la que se llama «Copia de…».</li>
+      <li><strong>Se pone al día</strong> cuando pulsas «Actualizar». Si activas «Cifrar automáticamente lo nuevo», también sola, mientras la tengas abierta en Cipher.</li>
+      <li><strong>No se pierde nada sin preguntar.</strong> Lo que borras de tu carpeta sigue en la copia. Y si un fichero cambia, o metes otro con el mismo nombre, se guarda también el de antes: está en el reloj, al lado de su nombre.</li>
+      <li><strong>Puedes tener varias,</strong> cada una con su clave o todas con la misma, y cambiar la clave cuando quieras. Para que dos se cifren solas a la vez, abre cada una en una pestaña.</li>
+      <li><strong>Puedes mover las carpetas</strong> o cambiarles el nombre. Después, dile a Cipher dónde están con «Abrir una copia» o con «Cambiar».</li>
+      <li><strong>No copia</strong> los accesos directos, porque el navegador no deja leerlos, ni las descargas a medias.</li>
+    </ul>
+    <p>Dentro de la copia no cambies nada a mano. Y antes de borrar un original, pulsa «Comprobar que todo se abre».</p>
   </details>
   <details><summary>¿Sale algo de mi equipo?</summary>
     <p>No. Todo se calcula aquí. La propia página tiene prohibido conectarse a ningún sitio y ejecutar código que no sea suyo, y es el navegador quien lo hace cumplir. Para el uso más delicado, descarga <code>cipher.html</code> y ábrelo desde tu disco, sin conexión.</p>
   </details>
   <details><summary>¿Qué es el sello?</summary>
-    <p>Un dibujo que sale del identificador de cada cifrado, como los guilloches de un billete. El mismo fichero da siempre el mismo sello, y otro fichero da otro distinto. Si dudas de que alguien haya recibido el tuyo, comparad el dibujo o su número. No revela nada del contenido.</p>
+    <p>Es la matrícula de cada cosa que cifras, en dibujo, como los de los billetes. Sale de un número al azar: no hay dos iguales, y el mismo fichero da siempre el mismo.</p>
+    <p>Sirve para reconocerlo de un vistazo, o para comprobar con otra persona que tenéis el mismo fichero. No dice nada de lo que hay dentro, y no hay que guardarlo.</p>
   </details>
   <details><summary>¿Para qué sirve un buzón?</summary>
     <p>Para recibir. Tú repartes un enlace; quien lo abra puede cifrarte lo que quiera sin saber ninguna clave, y solo tú, con el fichero de tu buzón y su clave, puedes abrirlo. Sirve con clientes, con la gestoría o con la familia.</p>
@@ -40,7 +52,7 @@
   <details><summary>¿Puedo tenerlo en mi equipo?</summary>
     <p>De dos maneras, y ninguna necesita permisos de administrador:</p>
     <ul>
-      <li><strong>Un solo fichero.</strong> Guarda <code>cipher.html</code> donde quieras, también en una memoria USB, y ábrelo con doble clic.</li>
+      <li><strong>Un solo fichero.</strong> Guarda <code>cipher.html</code> donde quieras, también en una memoria USB, y ábrelo con doble clic. Así no recuerda las copias de tus carpetas: hay que elegirlas cada vez.</li>
       <li><strong>Como una aplicación.</strong> Desde la web, con Chrome o Edge, en el ordenador o en el móvil. Queda con su icono, funciona sin conexión y abre los <code>.enc</code> con doble clic.</li>
     </ul>
     <p class="fila solo-web"><button type="button" class="b" id="instalar" hidden>Instalar</button> <a class="b" href="cipher.html" download="cipher.html">Descargar cipher.html</a></p>
