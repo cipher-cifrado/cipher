@@ -1,5 +1,5 @@
 /* ---------- Empezar de cero y borrar ---------- */
-const anythingToWipe = () => !isEmpty() || !!ui.clave.value || !!S.keyfile || !!S.result || !!S.session || !!S.mailbox || !!S.to;
+const anythingToWipe = () => !isEmpty() || !!ui.clave.value || !!S.keyfile || !!S.result || !!S.session || !!S.mailbox || !!S.copy || !!S.to;
 function closeSession() {
   if (S.session) { S.session.motor.close(); S.session = null; }
   S.result = null;
@@ -33,8 +33,10 @@ function startOver(message) {
 function wipeAll(message) {
   if (S.task) S.task.cancel();
   if (S.mailbox) { C.wipe(S.mailbox.seed); S.mailbox = null; }
+  closeCopy();
   startOver(message);
   renderBoxes();
+  renderCopies();
 }
 let lastTouch = Date.now();
 for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart']) addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true, capture: true });
@@ -47,7 +49,7 @@ $('.menu').addEventListener('click', (e) => {
   const v = e.target.closest('[data-vista]');
   if (!v) return;
   if (v.dataset.vista === 'inicio') show(S.result || S.session ? 'resultado' : 'inicio');
-  else { if (v.dataset.vista === 'buzon') renderBoxes(); show(v.dataset.vista); }
+  else { if (v.dataset.vista === 'buzon') renderBoxes(); if (v.dataset.vista === 'copias') renderCopies(); show(v.dataset.vista); }
 });
 $('#borrar-todo').onclick = () => wipeAll('Borrado: ni textos, ni claves, ni ficheros.');
 $('#lampara').onclick = (e) => setTheme(isUV() ? 'claro' : 'uv', e.currentTarget);
@@ -67,6 +69,7 @@ $('#elegir-carpeta').onclick = () => $('#entrada-carpeta').click();
 pick($('#entrada-ficheros'), (f) => addFiles(f.map((file) => ({ file }))));
 pick($('#entrada-carpeta'), (f) => addFiles(f.map((file) => ({ file, path: file.webkitRelativePath }))));
 pick($('#entrada-llave'), (f) => setKeyfile(f[0]));
+pick($('#entrada-copia'), (f) => openFromIndex(f));
 pick($('#entrada-buzon'), (f) => { if (S.pickingBox) { S.pickingBox = false; askMailbox(f[0], f[0].name.replace(/^Buzón de |\.enc$/g, '')); } else { S.mailboxFile = f[0]; S.mailboxName = ''; render(); } });
 ui.vaciar.onclick = () => { S.items = []; ui.texto.value = ''; S.wrap = S.onlySealed = false; showError(null); render(); };
 ui.reparto.onchange = () => render();

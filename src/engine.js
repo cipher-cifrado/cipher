@@ -62,6 +62,8 @@
     READ: 'No se ha podido leer uno de los ficheros. Puede que se haya movido o cambiado.',
     TOO_BIG: 'Es demasiado grande para este dispositivo.',
     ABORTED: 'Cancelado.',
+    NOT_COPY: 'En esa carpeta no hay ninguna copia de Cipher.',
+    NOT_THIS_COPY: 'Ese fichero no es de esta copia.',
     PARAMS: 'Faltan datos para cifrar.',
     UNEXPECTED: 'Ha ocurrido un error que Cipher no esperaba.',
   };

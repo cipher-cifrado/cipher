@@ -52,9 +52,10 @@
 <nav class="menu" aria-label="Secciones">
   <div class="ancho">
     <button type="button" data-vista="inicio" aria-current="page">Cifrar o abrir</button>
+    <button type="button" data-vista="copias">Copias</button>
     <button type="button" data-vista="buzon">Buzón</button>
     <button type="button" data-vista="ayuda">Ayuda</button>
-    <button type="button" id="borrar-todo" hidden>Borrar todo</button>
+    <button type="button" id="borrar-todo" aria-label="Borrar todo" hidden>Borrar<span> todo</span></button>
   </div>
 </nav>
 
@@ -144,7 +145,8 @@
         </div>
       </details>
       <input type="file" id="entrada-llave" hidden>
-      <input type="file" id="entrada-buzon" accept=".enc" hidden>
+      <input type="file" id="entrada-buzon" hidden>
+      <input type="file" id="entrada-copia" multiple hidden>
     </section>
 
     <div id="error" class="aviso" role="alert" hidden></div>
@@ -174,6 +176,9 @@
 
 <!-- ============ Resultado ============ -->
 <section id="v-resultado" class="ancho rejilla" hidden></section>
+
+<!-- ============ Copias ============ -->
+<section id="v-copias" class="ancho rejilla" hidden></section>
 
 <!-- ============ Buzón ============ -->
 <section id="v-buzon" class="ancho rejilla" hidden></section>

@@ -1,10 +1,10 @@
 /* ---------- Pantallas ---------- */
-const VIEWS = ['inicio', 'proceso', 'resultado', 'buzon', 'ayuda'];
+const VIEWS = ['inicio', 'proceso', 'resultado', 'copias', 'buzon', 'ayuda'];
 let current = 'inicio';
 function show(view) {
   current = view;
   for (const v of VIEWS) $('#v-' + v).hidden = v !== view;
-  const tab = view === 'buzon' || view === 'ayuda' ? view : 'inicio';
+  const tab = ['copias', 'buzon', 'ayuda'].includes(view) ? view : 'inicio';
   for (const b of $$('.menu [data-vista]')) if (b.dataset.vista === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   $('.menu').inert = view === 'proceso';
   $('#borrar-todo').hidden = view === 'proceso' || !anythingToWipe();
@@ -67,7 +67,7 @@ function startTask() {
   $('#fase').focus({ preventScroll: true });
   return task;
 }
-function endTask() { progress.stop(); S.task = null; }
+function endTask() { progress.stop(); S.task = null; lastTouch = Date.now(); } // si ha tardado mucho, que no se borre el resultado nada más salir
 
 /* ---------- Cifrar ---------- */
 function suggestedName(items) {
@@ -82,14 +82,18 @@ function toEntries(items, text) {
   return [...(text ? [{ kind: 'note', data: te.encode(text) }] : []), ...items.map((i, k) => ({ name: names[k], type: i.file.type, mtime: i.file.lastModified, data: i.file }))];
 }
 
+/* Avisa si la clave es fácil. Devuelve si se puede seguir con ella. */
+async function strongEnough(key, createPhrase) {
+  if (keyBits(key) >= 40) return true;
+  const v = await ask('Esa clave es fácil de adivinar', [el('p', { text: verdict(keyBits(key)).text + ' Quien consiga lo cifrado puede probar claves sin límite. Una frase de seis palabras al azar no se adivina.' })],
+    [{ label: 'Crear una frase', value: 'frase', main: true }, { label: 'Cifrar igualmente', value: 'seguir' }]);
+  if (v === 'frase') createPhrase();
+  return v === 'seguir';
+}
+
 async function encryptNow() {
   const key = S.to ? '' : ui.clave.value;
-  if (!S.to && !(S.phrase && S.phrase.text === key) && keyBits(key) < 40) {
-    const v = await ask('Esa clave es fácil de adivinar', [el('p', { text: verdict(keyBits(key)).text + ' Quien consiga el fichero puede probar claves sin límite. Una frase de seis palabras al azar no se adivina.' })],
-      [{ label: 'Crear una frase', value: 'frase', main: true }, { label: 'Cifrar igualmente', value: 'seguir' }]);
-    if (v === 'frase') { useNewPhrase(); return; }
-    if (v !== 'seguir') return;
-  }
+  if (!S.to && !(S.phrase && S.phrase.text === key) && !(await strongEnough(key, useNewPhrase))) return;
   const items = S.items.slice();
   const text = hasText() ? ui.texto.value : '';
   const groups = separate() ? items.map((i) => [i]) : [items];
@@ -178,6 +182,7 @@ function keyFields(id, label) {
     nodes: [el('div', { class: 'todo' }, el('label', { for: id, text: label }), el('div', { class: 'campo' }, key, eye)), note, phrase, second,
       el('label', { class: 'palanca' }, recovery, el('span', { class: 'riel' }), el('b', { text: 'Crear también un código de recuperación' }))],
     inputs: [key, again],
+    createPhrase: () => phrase.click(),
     get key() { return key.value; },
     get recovery() { return recovery.checked; },
     valid() {

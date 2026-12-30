@@ -14,11 +14,11 @@ function newPhrase(count) {
 const strip = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /* Si parece una frase de Cipher copiada de un papel («Leon guardia Papilla…»), cómo se escribió al cifrar. */
 const wordSet = new Set(WORDS);
-function asPhrase(key) {
+function asWords(key) {
   const w = strip(key).trim().split(/[\s,.;_-]+/);
-  const fixed = w.join('-');
-  return w.length >= 4 && fixed !== key && w.every((x) => wordSet.has(x)) ? fixed : '';
+  return w.length >= 4 && w.every((x) => wordSet.has(x)) ? w.join('-') : '';
 }
+const asPhrase = (key) => { const p = asWords(key); return p === key ? '' : p; };
 
 /* ---------- ¿Cuánto aguantaría una clave? ----------
  * Busca la forma más barata de construirla con lo que probaría un atacante (contraseñas filtradas, palabras,

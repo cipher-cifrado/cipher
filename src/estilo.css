@@ -183,6 +183,12 @@ details[open] > summary::before { rotate: 45deg; translate: 0 -3px; }
 .nota { padding: 18px 20px; max-height: 60vh; overflow: auto; font-size: 18px; white-space: pre-wrap; background: var(--hoja); border: 1.5px solid var(--linea2); border-radius: 4px; }
 .codigo { padding: 14px 18px; font: 600 clamp(17px, 4.5vw, 23px)/1.4 var(--mono); letter-spacing: .02em; background: var(--hoja); border: 1.5px dashed var(--accion); border-radius: 4px; user-select: all; }
 .resultado .lista { border: 1.5px solid var(--linea2); border-radius: 4px; background: var(--hoja); max-height: 460px; }
+.pasos { padding-left: 22px; display: grid; gap: 6px; }
+.aviso ul { padding-left: 20px; }
+.eleccion { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; width: 100%; }
+.eleccion .b { min-width: 190px; justify-content: flex-start; }
+.eleccion p { min-width: 0; }
+.eleccion p:empty { display: block; }
 .con-sufijo { display: flex; align-items: stretch; margin-top: 6px; width: 100%; }
 .con-sufijo input { border-radius: 8px 0 0 8px; }
 .con-sufijo span { display: grid; place-items: center; padding: 0 14px; color: var(--tinta2); border: 1.5px solid var(--linea2); border-left: 0; border-radius: 0 8px 8px 0; }
@@ -231,15 +237,16 @@ dialog .b { justify-self: start; }
 @media (max-width: 940px) {
   .rejilla { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-block: 28px 56px; }
   .principal { max-width: 680px; gap: 32px; }
+  .rejilla > .comprobante.solo-ancho { display: none; }
   .comprobante { position: static; max-width: 680px; background: var(--papel); padding-top: 24px; border-top: 1px solid var(--linea); }
   #v-inicio .comprobante :is(.sello, #t-sello, #n-sello) { display: none; }
   #v-inicio .comprobante h3 { margin-top: 0; }
-  :is(#v-resultado, #v-buzon) .comprobante { grid-template-columns: 118px minmax(0, 1fr); column-gap: 18px; padding-top: 0; border-top: 0; order: -1; align-items: center; }
-  :is(#v-resultado, #v-buzon) .comprobante .sello { grid-row: 1 / span 2; }
-  :is(#v-resultado, #v-buzon) .comprobante .numero { align-self: end; font-size: 19px; }
-  :is(#v-resultado, #v-buzon) .comprobante .numero + p { align-self: start; }
-  :is(#v-resultado, #v-buzon) .comprobante .solo-ancho { display: none; }
-  :is(#v-resultado, #v-buzon) .comprobante h3 { margin-top: 0; }
+  :is(#v-resultado, #v-buzon, #v-copias) .comprobante { grid-template-columns: 118px minmax(0, 1fr); column-gap: 18px; padding-top: 0; border-top: 0; order: -1; align-items: center; }
+  :is(#v-resultado, #v-buzon, #v-copias) .comprobante .sello { grid-row: 1 / span 2; }
+  :is(#v-resultado, #v-buzon, #v-copias) .comprobante .numero { align-self: end; font-size: 19px; }
+  :is(#v-resultado, #v-buzon, #v-copias) .comprobante .numero + p { align-self: start; }
+  :is(#v-resultado, #v-buzon, #v-copias) .comprobante .solo-ancho { display: none; }
+  :is(#v-resultado, #v-buzon, #v-copias) .comprobante h3 { margin-top: 0; }
 }
 @media (max-width: 560px) {
   .cabecera { height: 88px; }
@@ -251,8 +258,12 @@ dialog .b { justify-self: start; }
   .resumen { width: 100%; margin: 0; order: 3; }
   .resumen:empty { display: none; }
   #vaciar { margin-left: auto; }
+  .menu .ancho { gap: 13px; }
+  #borrar-todo span { display: none; }
+  .eleccion { grid-template-columns: minmax(0, 1fr); }
   dialog { padding: 20px; }
 }
+@media (max-width: 380px) { .menu .ancho { gap: 10px; padding-inline: 12px; } .menu button { font-size: 15.5px; } }
 @media (pointer: coarse) { .redondo { width: 44px; height: 44px; } .b.chico { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 @media (forced-colors: active) { .b, .hoja, .riel { border-color: ButtonText; } .medidor i { background: Highlight; } }

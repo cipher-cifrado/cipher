@@ -17,6 +17,7 @@ RAIZ = os.path.dirname(AQUI)
 MUESTRAS = os.path.join(AQUI, "muestras")
 PROGRAMA = [os.path.abspath(sys.argv[1])] if len(sys.argv) > 1 else [sys.executable, os.path.join(RAIZ, "cipher.py")]
 CLAVE = "Contraseña con ñ y espacios"
+CLAVE_COPIA = "Paraguas verde, 7 gatos ñ"
 fallos: list = []
 
 
@@ -114,6 +115,13 @@ def main() -> int:
         os.remove(en("carta.txt"))
         o = Orden("decrypt", "--mailbox", en("buzon.enc"), en("carta.txt.enc"), clave="no se usa", CIPHER_MAILBOX_PASSWORD=CLAVE)
         ok("con él, sí", o.bien and lee(en("carta.txt")) == b"para el buzon", o.queja)
+
+        # la copia de una carpeta: cada .enc lleva dentro su nombre y su sitio
+        c = os.path.join(MUESTRAS, "copia")
+        o = Orden("decrypt", c, "-o", en("recuperada"), clave=CLAVE_COPIA)
+        ok("recuperar una copia entera", o.bien and lee(en("recuperada", "Viaje", "Faro ñ.txt")) == b"un faro" and lee(en("recuperada", "lista.txt")) == b"pan y leche", o.queja)
+        ok("y pide dónde dejarla", "-o" in Orden("decrypt", c, clave=CLAVE_COPIA).queja)
+        ok("verify con una carpeta", Orden("verify", c, clave=CLAVE_COPIA).bien)
 
         pon(en("suelto.txt"), b"soltado encima")
         ok("si solo se le da un fichero, lo cifra", Orden(en("suelto.txt")).bien and os.path.exists(en("suelto.txt.enc")))
