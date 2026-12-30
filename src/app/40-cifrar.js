@@ -177,6 +177,7 @@ function keyFields(id, label) {
   return {
     nodes: [el('div', { class: 'todo' }, el('label', { for: id, text: label }), el('div', { class: 'campo' }, key, eye)), note, phrase, second,
       el('label', { class: 'palanca' }, recovery, el('span', { class: 'riel' }), el('b', { text: 'Crear también un código de recuperación' }))],
+    inputs: [key, again],
     get key() { return key.value; },
     get recovery() { return recovery.checked; },
     valid() {

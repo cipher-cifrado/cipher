@@ -39,8 +39,8 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 
 ## La página
 
-- **No puede conectarse a nada.** Su política de seguridad (CSP) lo prohíbe, y el navegador la hace cumplir aunque hubiera un fallo en el código.
 - **Solo ejecuta sus propios bloques**, identificados por su huella SHA-256. Un texto o un nombre de fichero con código dentro se enseña tal cual. Además usa Trusted Types, que cierra la puerta por la que se cuela la mayoría de estos ataques.
+- **Tiene prohibido conectarse a ningún sitio.** Lo dice su política de seguridad (CSP) y lo hace cumplir el navegador. Es una segunda barrera: una política así no impide que un código ajeno te lleve a otra página, y por eso la primera es que no pueda haberlo.
 - **No guarda nada tuyo.** En el navegador solo quedan los ajustes y, si lo pides, tus buzones, cifrados.
 - **Se comprueba a sí misma** cada vez que se abre, con resultados calculados por la implementación en Python. Si algo no cuadra, no deja cifrar.
 - **Borra la pantalla** si pasan diez minutos sin tocar nada, y vacía el portapapeles un minuto después de copiar una clave.

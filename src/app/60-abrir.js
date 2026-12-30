@@ -199,6 +199,7 @@ async function preview(index) {
 /* ---------- Cambiar la clave ---------- */
 async function changeKey(p) {
   const fields = keyFields('nueva', 'Clave nueva');
+  onEnter(fields.inputs, () => $('#ventana .principal-b').click());
   const v = await ask('Cambiar la clave', [el('p', { text: 'El contenido no se vuelve a cifrar: solo cambia la cerradura. Las copias que ya existan se seguirán abriendo con la clave de antes. Si alguien ha podido verla, es mejor «Modificar y volver a cifrar».' }), ...fields.nodes],
     [{ label: 'Cambiar la clave', value: 'ok', main: true, check: () => fields.valid() }, { label: 'Dejarlo como está', value: null }]);
   if (v !== 'ok') return;

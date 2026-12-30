@@ -32,6 +32,11 @@ function icon(name) {
 }
 const button = (label, onclick, opts) => el('button', Object.assign({ type: 'button', class: 'b', onclick }, opts), opts && opts.icon ? icon(opts.icon) : null, el('span', { text: label }));
 
+/* Los formularios no se envían nunca: hay visores que muestran la página con los envíos prohibidos. */
+function onEnter(inputs, run) {
+  for (const i of inputs) i.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); run(); } });
+}
+
 const nf = (n, d) => n.toLocaleString('es-ES', { maximumFractionDigits: d });
 function bytes(n) {
   if (n < 1000) return n + ' B';

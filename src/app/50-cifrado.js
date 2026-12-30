@@ -89,7 +89,7 @@ function fileBlock(o, r) {
     el('p', { class: 'ayuda', text: 'El nombre se ve aunque el contenido esté cifrado. Cámbialo si da pistas; al abrirlo saldrán los nombres originales.' }),
     el('div', { class: 'fila' }, button('Guardar (' + bytes(o.blob.size) + ')', () => { saveBlob(o.blob, name()); o.saved = true; }, { class: 'b principal-b', icon: 'guardar' }),
       ...shareButton(() => ({ files: [new File([o.blob], name(), { type: o.blob.type })] }), { files: [new File(['x'], 'x.enc', { type: o.blob.type })] }, o)));
-  n.input.onkeydown = (e) => { if (e.key === 'Enter') $('.principal-b', b).click(); };
+  onEnter([n.input], () => $('.principal-b', b).click());
   return b;
 }
 function manyBlock(r) {

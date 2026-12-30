@@ -114,13 +114,15 @@ ui.recuperacion.onchange = ui.maximo.onchange = () => {
 };
 $('#elegir-llave').onclick = () => { if (S.keyfile) { S.keyfile = null; render(); } else $('#entrada-llave').click(); };
 
-ui.formulario.addEventListener('submit', (e) => {
-  e.preventDefault();
+function go() {
   if (missing() || S.task) return;
   if (mode() === 'abrir') openNow(); else encryptNow();
-});
+}
+ui.accion.onclick = go;
+onEnter([ui.clave, ui.repite], go);
+ui.formulario.onsubmit = (e) => e.preventDefault();
 addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && current === 'inicio' && !$('dialog[open]')) { e.preventDefault(); ui.formulario.requestSubmit(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && current === 'inicio' && !$('dialog[open]')) { e.preventDefault(); go(); }
   if (e.key === 'Escape' && S.task && current === 'proceso') S.task.cancel();
 });
 $('#cancelar').onclick = () => { if (S.task) S.task.cancel(); };
@@ -136,6 +138,7 @@ $('#abrir-ajustes').onclick = () => {
   $('#ajustes').showModal();
 };
 for (const r of $$('input[name=tema]')) r.onchange = () => setTheme(r.value, $('#lampara'));
+$('#cerrar-ajustes').onclick = () => $('#ajustes').close();
 $('#espera').onchange = (e) => { prefs.lock = +e.target.value; savePrefs(); };
 $('#portapapeles').onchange = (e) => { prefs.clip = e.target.checked; savePrefs(); };
 for (const b of $$('[data-ayuda]')) b.onclick = () => { show('ayuda'); const d = document.getElementById(b.dataset.ayuda); d.open = true; d.scrollIntoView(); };

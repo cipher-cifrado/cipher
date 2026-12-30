@@ -43,7 +43,7 @@ La clave, siempre por otro camino. Si va en el mismo mensaje, no protege nada.
 - **X25519 y ML-KEM-768** combinados en los buzones, preparados para ordenadores cuánticos.
 - Se detecta **cualquier cambio**: un solo bit alterado, trozos movidos o un fichero cortado.
 - Los nombres, las fechas, cuántos ficheros hay y el tamaño exacto **no se ven**.
-- La página **no puede conectarse a nada**, aunque alguien lograra colar código en ella.
+- La página **tiene prohibido conectarse** a ningún sitio y ejecutar código que no sea suyo. Lo hace cumplir el navegador.
 - Después de cifrar, **vuelve a abrir el resultado** para comprobar que está bien.
 - Hay **dos implementaciones independientes** (el navegador y `cipher.py`) que se comprueban entre sí.
 

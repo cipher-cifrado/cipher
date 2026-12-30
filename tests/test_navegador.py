@@ -597,6 +597,25 @@ def t_ajustes(c, d):
     a.cierra()
 
 
+def t_visor(c, d):
+    """Dentro de un visor que la muestra aislada, como el de algunos correos y chats"""
+    p = c.new_page()
+    with open(os.path.join(RAIZ, "cipher.html"), encoding="utf-8") as f:
+        html = f.read()
+    p.route("http://visor.prueba/**", lambda r: r.fulfill(status=200, content_type="text/html; charset=utf-8", body=html if r.request.url.endswith("app") else "<iframe sandbox='allow-scripts' src='app' width=900 height=900></iframe>"))
+    p.goto("http://visor.prueba/")
+    m = p.frame_locator("iframe")
+    m.locator("#autotest", has_text="Comprobado").wait_for()
+    ok("avisa de que conviene abrirla en su pestaña", "propia pestaña" in m.locator("#grave").text_content())
+    m.locator("#texto").fill("aislado")
+    m.locator("#clave").fill(CLAVE)
+    m.locator("#repite").fill(CLAVE)
+    m.locator("#repite").press("Enter")
+    m.locator("#t-resultado", has_text="Cifrado y comprobado").wait_for()
+    ok("aun así funciona", m.locator(".mensaje").text_content() is not None)
+    p.close()
+
+
 def t_web(c, d):
     """La versión de la web: instalable, sin conexión y con «Compartir» (solo Chromium)"""
     if c.browser.browser_type.name != "chromium":

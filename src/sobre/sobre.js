@@ -17,8 +17,11 @@
   $('#elegir-llave').onclick = () => $('#llave').click();
   $('#llave').onchange = async (e) => { const f = e.target.files[0]; if (f) { keyfile = await C.sha256(new Uint8Array(await f.arrayBuffer())); $('#elegir-llave').textContent = f.name; } };
 
-  $('#cerrado').onsubmit = async (e) => {
-    e.preventDefault();
+  $('#cerrado').onsubmit = (e) => e.preventDefault();
+  $('#abrir').onclick = open;
+  onEnter([$('#clave')], open);
+  async function open() {
+    if ($('#abrir').disabled) return;
     const key = $('#clave').value;
     if (!key) { say('Escribe la clave.'); return; }
     $('#abrir').disabled = true;
@@ -37,7 +40,7 @@
       say(explain(err) + (err.code === 'BAD_KEY' ? ' Revisa mayúsculas y espacios.' : ''));
       $('#clave').focus();
     } finally { $('#abrir').disabled = false; }
-  };
+  }
 
   async function showContent(motor, p) {
     const out = $('#abierto');

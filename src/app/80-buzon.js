@@ -101,14 +101,15 @@ function renderBoxes() {
   }
   const name = el('input', { type: 'text', id: 'nombre-buzon', maxlength: '40', autocomplete: 'off', spellcheck: 'false' });
   const fields = keyFields('clave-buzon', 'Clave para abrirlo');
-  const form = el('form', { class: 'bloque', novalidate: true, onsubmit: (e) => {
-    e.preventDefault();
+  const create = () => {
     const clean = name.value.replace(HIDDEN, '').trim();
     $('#falta-nombre').textContent = clean ? '' : 'Falta tu nombre.';
     if (!clean) name.focus(); else if (fields.valid()) createMailbox(clean, fields.key, fields.recovery);
-  } }, el('h3', { text: 'Crear mi buzón' }),
+  };
+  const form = el('form', { class: 'bloque', novalidate: true, onsubmit: (e) => e.preventDefault() }, el('h3', { text: 'Crear mi buzón' }),
   el('div', { class: 'todo' }, el('label', { for: 'nombre-buzon', text: 'Tu nombre, como lo verán los demás' }), el('div', { class: 'campo' }, name)), el('p', { class: 'ayuda ojo', id: 'falta-nombre', 'aria-live': 'polite' }),
-  ...fields.nodes, el('button', { type: 'submit', class: 'b principal-b', text: 'Crear el buzón' }));
+  ...fields.nodes, button('Crear el buzón', create, { class: 'b principal-b' }));
+  onEnter([name, ...fields.inputs], create);
   main.append(form, block(el('h3', { text: '¿Ya tienes uno?' }), button('Abrir el fichero de mi buzón', () => { S.pickingBox = true; $('#entrada-buzon').click(); }, { icon: 'sobre' })));
   $('#v-buzon').replaceChildren(main, el('aside', { class: 'comprobante solo-ancho' }, Seal.of(S.nextId, 0), el('p', { class: 'ayuda', text: 'Tu buzón tendrá su propio sello, para que quien te escriba compruebe que es el tuyo.' })));
 }
@@ -140,7 +141,7 @@ async function createMailbox(name, key, recovery) {
 }
 async function askMailbox(source, name) {
   const key = el('input', { type: 'password', id: 'pide-buzon', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
-  key.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); key.closest('dialog').querySelector('.principal-b').click(); } };
+  onEnter([key], () => $('#ventana .principal-b').click());
   const v = await ask('Buzón de ' + (name || 'este fichero'), [el('div', null, el('label', { for: 'pide-buzon', text: 'Su clave, o el código de recuperación' }), el('div', { class: 'campo' }, key))], [{ label: 'Abrir', value: 'ok', main: true }, { label: 'Cancelar', value: null }]);
   if (v !== 'ok' || !key.value) return;
   const task = startTask();
