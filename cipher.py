@@ -76,6 +76,9 @@ LEVELS = {
     "maximo": (SUITE_DOUBLE, (KDF_ARGON2ID, 524288, 4, 1)),
 }
 
+# Los códigos de recuperación son 120 bits al azar: no necesitan el paso caro.
+RECOVERY_KDF = (KDF_ARGON2ID, 8192, 1, 1)
+
 MESSAGES = {
     "NOT_CIPHER": "Esto no está cifrado con Cipher.",
     "VERSION": "Está cifrado con una versión de Cipher más nueva que esta. Actualiza Cipher para abrirlo.",
@@ -366,6 +369,7 @@ def parse_header(b: bytes) -> Header:
             slots.append(Slot(kind, ct=body[1:1 + KEM_CT], wrapped=body[1 + KEM_CT:]))
     if o != end or not b[26]:
         raise CipherError("HEADER")
+    kdfs.sort(key=lambda k: k.p1 * k.p2)
     return Header(3, b[8:24], end + 32, b[:end], suite, 1 << b[6], slots, kdfs, b[end:end + 32])
 
 
@@ -515,12 +519,18 @@ class Container:
         self.file_key = file_key
         cache = masters if masters is not None else {}
         got: dict[Kdf, bytes] = {}
-        if password is not None:
-            for k in h.kdfs:
-                if (k, h.version) not in cache:
-                    cache[(k, h.version)] = k.stretch(password, h.version)
-                got[k] = cache[(k, h.version)]
-        {1: self._open_v1, 2: self._open_v2, 3: self._open_v3}[h.version](got, keyfile, mailbox, legacy_text)
+        opener = {1: self._open_v1, 2: self._open_v2, 3: self._open_v3}[h.version]
+        steps = h.kdfs if password is not None and not file_key else []
+        for k in steps:  # de la derivación más barata a la más cara, hasta que una abra
+            if (k, h.version) not in cache:
+                cache[(k, h.version)] = k.stretch(password, h.version)
+            got[k] = cache[(k, h.version)]
+            try:
+                return opener(got, keyfile, mailbox, legacy_text)
+            except CipherError as e:
+                if k is steps[-1] or e.code not in ("BAD_KEY", "BAD_KEY_OR_KEYFILE", "KEYFILE_REQUIRED"):
+                    raise
+        opener(got, keyfile, mailbox, legacy_text)
 
     def _read(self, offset: int, n: int) -> bytes:
         self.f.seek(offset)
@@ -836,8 +846,8 @@ def make_locks(args, password: Optional[str], keyfile: Optional[bytes], recovery
         kdf = Kdf(*params, os.urandom(16))
         locks.append(Lock(kdf.stretch(password), kdf, keyfile))
         if recovery:
-            code = new_recovery_code()
-            locks.append(Lock(kdf.stretch(code), kdf, recovery=True))
+            code, cheap = new_recovery_code(), Kdf(*RECOVERY_KDF, os.urandom(16))
+            locks.append(Lock(cheap.stretch(code), cheap, recovery=True))
     for m in mailboxes:
         if os.path.exists(m):
             with open(m, encoding="utf-8") as f:
@@ -1052,9 +1062,49 @@ def cmd_mailbox_new(a) -> None:
     show_code(code)
 
 
+# argparse habla en inglés: estas son las frases que puede llegar a decir
+ESPANOL = {
+    "usage: ": "uso: ", "positional arguments": "argumentos", "options": "opciones",
+    "show this help message and exit": "enseñar esta ayuda", "show program's version number and exit": "decir la versión",
+    "the following arguments are required: %s": "falta: %s", "unrecognized arguments: %s": "no se entiende: %s",
+    "expected one argument": "falta su valor", "expected at least one argument": "falta su valor",
+    "invalid choice: %(value)r (choose from %(choices)s)": "%(value)r no vale: tiene que ser %(choices)s",
+    "argument %(argument_name)s: %(message)s": "%(argument_name)s: %(message)s", "%(prog)s: error: %(message)s\n": "%(message)s\n",
+}
+
+
+def is_sealed(path: str) -> bool:
+    if not os.path.isfile(path):
+        return False
+    with open(path, "rb") as f:
+        return f.read(4) == MAGIC
+
+
+def own_window() -> bool:
+    """¿Se ha abierto con doble clic en Windows? Entonces la ventana se cierra al terminar."""
+    if not getattr(sys, "frozen", False) or os.name != "nt":
+        return False
+    import ctypes
+    return 0 < ctypes.windll.kernel32.GetConsoleProcessList((ctypes.c_uint * 4)(), 4) <= 2 and sys.stdin.isatty()
+
+
 def main(argv: Optional[list[str]] = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
+    try:
+        code = run(list(sys.argv[1:] if argv is None else argv))
+    except SystemExit as e:  # así termina argparse
+        code = e.code if isinstance(e.code, int) else 0
+    if own_window():
+        input("\nPulsa Intro para cerrar.")
+    return code
+
+
+def run(argv: list[str]) -> int:
+    argparse._ = lambda s: ESPANOL.get(s, s)
     ap = argparse.ArgumentParser(prog="cipher", description="Cifra y abre ficheros y mensajes de Cipher.",
-                                 epilog="Ayuda de cada orden:  cipher.py encrypt --help")
+                                 epilog="Ayuda de cada orden: cipher.py encrypt --help. Si solo se le dan ficheros, abre los que estén cifrados y cifra los demás.")
     ap.add_argument("--version", action="version", version=f"Cipher {VERSION} (formato v3)")
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="orden")
 
@@ -1109,6 +1159,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("-f", "--force", action="store_true")
     writing(p)
 
+    if not argv:
+        ap.print_help()
+        return 0
+    if argv[0] not in sub.choices and all(os.path.exists(x) for x in argv):  # solo ficheros: por ejemplo, soltados sobre el programa
+        argv = ["decrypt" if all(is_sealed(x) for x in argv) else "encrypt", *argv]
     a = ap.parse_args(argv)
     try:
         a.fn(a)

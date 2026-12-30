@@ -1,0 +1,72 @@
+  <h2>Ayuda</h2>
+  <details open><summary>¿Qué tengo que guardar?</summary>
+    <ul>
+      <li><strong>La clave.</strong> Es lo único imprescindible. Cuentan las mayúsculas, los guiones y los espacios.</li>
+      <li><strong>Lo cifrado:</strong> el fichero <code>.enc</code> o el mensaje. Puedes cambiarle el nombre al fichero.</li>
+      <li><strong>El fichero llave,</strong> solo si usaste uno, y sin ningún cambio.</li>
+    </ul>
+    <p>No hace falta recordar nada más: ni el nivel, ni las opciones, ni los nombres originales. Todo eso va dentro.</p>
+  </details>
+  <details><summary>¿Y si olvido la clave?</summary>
+    <p>Nadie puede recuperarla: ni quien hizo Cipher, ni una empresa, ni un ordenador más potente. Esa es la gracia.</p>
+    <p>Para no depender de tu memoria, antes de cifrar abre «Más protección» y activa el <strong>código de recuperación</strong>, o deja que Cipher cree una frase e imprime la <strong>hoja de recuperación</strong>.</p>
+  </details>
+  <details><summary>¿Cómo se lo mando a alguien?</summary>
+    <ul>
+      <li><strong>Un texto,</strong> por mensajería o correo: «Copiar enlace». Quien lo abra solo tiene que escribir la clave.</li>
+      <li><strong>Ficheros a alguien sin Cipher:</strong> «Crear un sobre». Se abre con doble clic en cualquier navegador.</li>
+      <li><strong>Ficheros a alguien que ya lo usa:</strong> el <code>.enc</code> tal cual.</li>
+      <li><strong>Que te lo manden a ti</strong> sin acordar una clave: crea un buzón y reparte su enlace.</li>
+    </ul>
+    <p>La clave, siempre por otro camino: si el fichero va por correo, díctala por teléfono.</p>
+  </details>
+  <details><summary>¿Sale algo de mi equipo?</summary>
+    <p>No. Todo se calcula aquí, y la propia página tiene prohibido conectarse a ningún sitio: aunque alguien lograra colar código, no podría enviar nada. Para el uso más delicado, descarga <code>cipher.html</code> y ábrelo desde tu disco, sin conexión.</p>
+  </details>
+  <details><summary>¿Qué es el sello?</summary>
+    <p>Un dibujo que sale del identificador de cada cifrado, como los guilloches de un billete. El mismo fichero da siempre el mismo sello, y otro fichero da otro distinto. Si dudas de que alguien haya recibido el tuyo, comparad el dibujo o su número. No revela nada del contenido.</p>
+  </details>
+  <details><summary>¿Para qué sirve un buzón?</summary>
+    <p>Para recibir. Tú repartes un enlace; quien lo abra puede cifrarte lo que quiera sin saber ninguna clave, y solo tú, con el fichero de tu buzón y su clave, puedes abrirlo. Sirve con clientes, con la gestoría o con la familia.</p>
+  </details>
+  <details><summary>¿Puedo tenerlo en mi equipo?</summary>
+    <p>De dos maneras, y ninguna necesita permisos de administrador:</p>
+    <ul>
+      <li><strong>Un solo fichero.</strong> Guarda <code>cipher.html</code> donde quieras, también en una memoria USB, y ábrelo con doble clic.</li>
+      <li><strong>Como una aplicación.</strong> Desde la web, con Chrome o Edge, en el ordenador o en el móvil. Queda con su icono, funciona sin conexión y abre los <code>.enc</code> con doble clic.</li>
+    </ul>
+    <p class="fila solo-web"><button type="button" class="b" id="instalar" hidden>Instalar</button> <a class="b" href="cipher.html" download="cipher.html">Descargar cipher.html</a></p>
+  </details>
+  <details><summary>¿De qué no me protege?</summary>
+    <ul>
+      <li>De una clave fácil. Es, con diferencia, lo que más importa.</li>
+      <li>De un equipo con virus o con alguien mirando la pantalla mientras escribes.</li>
+      <li>Del original que dejaste sin cifrar en el disco, en la papelera o en la copia de la nube.</li>
+      <li>De un sobre falso. Un sobre es una página web, y quien te lo mande podría haberla cambiado para quedarse con tu clave. Si dudas, no lo abras directamente: suéltalo aquí.</li>
+      <li>Del nombre del fichero <code>.enc</code> y su fecha, que siguen a la vista. El tamaño se ve solo de forma aproximada.</li>
+    </ul>
+  </details>
+  <details><summary>¿Cómo funciona por dentro?</summary>
+    <p>Cada fichero se cifra con una clave interna al azar de 256 bits. Lo que tú escribes no cifra el contenido: abre la cerradura que guarda esa clave interna. Por eso puede haber varias cerraduras (tu clave, el código de recuperación, un buzón) y cambiar una sin tocar el resto.</p>
+    <table>
+      <tr><th scope="row">Contenido</th><td>AES-256-GCM en bloques de 1 MiB, numerados y autenticados. En el nivel máximo, además, ChaCha20-Poly1305 por encima, con otra clave.</td></tr>
+      <tr><th scope="row">Tu clave</th><td>Argon2id con 256 MiB de memoria y 3 pasadas (512 MiB y 4 en el nivel máximo).</td></tr>
+      <tr><th scope="row">Cabecera</th><td>Firmada con HMAC-SHA-256.</td></tr>
+      <tr><th scope="row">Buzones</th><td>X25519 y ML-KEM-768 combinados (X-Wing), preparados para ordenadores cuánticos.</td></tr>
+      <tr><th scope="row">Tamaño</th><td>Redondeado con relleno (Padmé), para que no delate cuál es el original.</td></tr>
+    </table>
+    <p>La especificación completa está en <a href="https://github.com/rkarillo-tech/cipher/blob/main/docs/FORMATO.md" target="_blank" rel="noopener noreferrer">docs/FORMATO.md</a>.</p>
+  </details>
+  <details><summary>¿Y si un día no existe esta aplicación?</summary>
+    <p>Hay una segunda implementación, <code>cipher.py</code>, que abre lo mismo desde una terminal con Python. Está en la misma página del código. Guárdala junto a tus copias de seguridad.</p>
+  </details>
+  <details><summary>Comprobaciones de este navegador</summary>
+    <p>Cada vez que se abre, Cipher repite estos cálculos y los compara con resultados conocidos, obtenidos con la otra implementación. Si alguno no coincidiera, no dejaría cifrar.</p>
+    <ul id="pruebas"></ul>
+  </details>
+  <details id="licencia"><summary>Licencia y créditos</summary>
+    <p>Cipher {{VERSION}}. © 2026 Rafael Karino Arillo (<a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">rkarillo-tech</a>). Software libre con licencia MIT: puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales, si conservas este aviso. Se ofrece tal cual, sin garantía.</p>
+    <pre tabindex="0">{{LICENCIA_MIT}}</pre>
+    <p>Lleva dentro el trabajo de otras personas:</p>
+    <pre tabindex="0">{{LICENCIAS}}</pre>
+  </details>

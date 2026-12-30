@@ -30,13 +30,13 @@ for (const name of ['core', 'pq', 'qr']) {
 // ---- Palabras para las frases: lista BIP-39 en español, sin tildes para teclearla en cualquier teclado.
 // Fuera las que llevan ñ y las que nadie quiere apuntar en un papel.
 const plain = (w) => w.normalize('NFD').replace(/n\u0303/g, 'ñ').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase();
-const avoid = new Set(('aborto abuso acoso bomba cadaver cancer cárcel carcel culpa crimen diablo droga esclavo golpe horror infierno ladron ' +
+const avoid = new Set(('aborto abuso acoso bomba cadaver cancer carcel culpa crimen diablo droga esclavo golpe horror infierno ladron ' +
   'matar muerte muslo negro odio pecado pistola preso sangre sexo sida suicidio terror tumba tumor veneno verdugo victima virus fraude gordo feo feto').split(' '));
 const words = [...new Set(bipEs.map(plain))].filter((w) => !w.includes('ñ') && !avoid.has(w)).sort();
 writeFileSync(join(out, 'palabras-es.txt'), words.join('\n') + '\n');
 
 // ---- Diccionario del medidor de claves. Una lista por línea; en cada línea, por orden de frecuencia.
-const top = (list, n) => { const s = new Set(); for (const w of list) { const p = plain(String(w)); if (p.length >= 3 && p.length <= 24 && !/\s/.test(p)) s.add(p); if (s.size >= n) break; } return [...s]; };
+const top = (list, n) => { const s = new Set(); for (const w of list) { const p = plain(String(w)); if (p.length >= 3 && p.length <= 24 && !/[\s~|]/.test(p)) s.add(p); if (s.size >= n) break; } return [...s]; };
 const d = { ...common.dictionary, ...es.dictionary };
 const lists = [
   top(d['passwords-common'], 6000),

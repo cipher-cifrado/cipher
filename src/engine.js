@@ -42,6 +42,10 @@
     maximo: { suite: SUITE_DOUBLE, kdf: { id: KDF_ARGON2ID, p1: 524288, p2: 4, p3: 1 } },
   };
 
+  /* Los códigos de recuperación son 120 bits al azar: nadie puede probarlos todos, así que no necesitan el
+   * paso caro. Con esta derivación mínima, crearlos y abrir con ellos es inmediato. */
+  const RECOVERY_KDF = { id: KDF_ARGON2ID, p1: 8192, p2: 1, p3: 1 };
+
   // ------------------------------------------------------------------ errores
   const MESSAGES = {
     NOT_CIPHER: 'Esto no está cifrado con Cipher.',
@@ -59,6 +63,7 @@
     TOO_BIG: 'Es demasiado grande para este dispositivo.',
     ABORTED: 'Cancelado.',
     PARAMS: 'Faltan datos para cifrar.',
+    UNEXPECTED: 'Ha ocurrido un error que Cipher no esperaba.',
   };
   class CipherError extends Error {
     constructor(code, detail) {
@@ -275,6 +280,7 @@
     if (o !== end || !count) fail('HEADER');
     const kdfs = [];
     for (const s of slots) if (s.kdf && !kdfs.some((k) => sameKdf(k, s.kdf))) kdfs.push(s.kdf);
+    kdfs.sort((x, y) => x.p1 * x.p2 - y.p1 * y.p2); // la más barata primero: es la que se prueba antes
     return { version, suite, chunk: 2 ** b[6], id: b.slice(8, 24), slots, kdfs, raw: b.slice(0, end), mac: b.slice(end, end + 32), length: end + 32 };
   }
   const sameKdf = (a, b) => a.id === b.id && a.p1 === b.p1 && a.p2 === b.p2 && a.p3 === b.p3 && equal(a.salt, b.salt);
@@ -429,6 +435,7 @@
    *   entries   [{ kind: 'note' | 'mailbox' | undefined, name, type, mtime, data: Blob | Uint8Array }]
    *   locks     [{ type: 'password', master, kdf, keyfile?, recovery? } | { type: 'mailbox', publicKey }]
    *   suite     1 | 2
+   *   id        identificador público (16 bytes al azar); de él sale el sello. Si falta, se crea
    *   onChunk   async (bytes): el resultado, por trozos y en orden
    *   onProgress(hecho, total), isAborted()
    * Devuelve { id, size, check(resultado) }. check vuelve a abrir lo que se ha escrito, ya desde donde esté
@@ -436,7 +443,7 @@
   async function create(opts) {
     const suite = opts.suite || SUITE_AES;
     const aborted = opts.isAborted || (() => false);
-    const id = opts._id || random(16);
+    const id = opts.id || random(16);
     const fileKey = opts._fileKey || random(32);
     const chunkLog2 = opts._chunkLog2 || CHUNK_LOG2;
     const chunk = 2 ** chunkLog2;
@@ -756,7 +763,7 @@
   }
 
   root.Cipher = {
-    LEVELS, CipherError, MESSAGES,
+    LEVELS, RECOVERY_KDF, CipherError, MESSAGES,
     parseHeader, inspect, stretch, create, open, selfTest,
     newRecoveryCode, readRecoveryCode,
     armor, findMessage, toBase64, toBase64Url, fromBase64,
