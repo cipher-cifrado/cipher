@@ -45,8 +45,14 @@ En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dej
   <img src="docs/capturas/copia.png" alt="La copia cifrada de una carpeta: qué carpeta sigue sin cifrar y cuál está cifrada, el botón para actualizarla y la lista de ficheros">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/galeria-uv.png">
+  <img src="docs/capturas/galeria.png" alt="Las fotos de una copia cifrada, en miniatura y separadas por meses, con el buscador y los filtros encima">
+</picture>
+
 - La carpeta original se queda como está, sin cifrar. No la pongas dentro de la que se sube a la nube.
 - **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
+- **Se ve sin sacarlo.** Fotos en miniatura, carpetas y un buscador por nombre, tipo y fecha. Se descifra en memoria solo lo que miras.
 - Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta o abre `indice.enc` desde el móvil: dice cómo se llama cada uno.
 - Puedes tener varias copias, cambiarles la clave y mover las carpetas de sitio.
 - Hacer copias necesita Chrome o Edge en un ordenador. Abrirlas, no.

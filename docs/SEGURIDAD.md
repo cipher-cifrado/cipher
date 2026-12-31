@@ -47,6 +47,8 @@ Al cambiar la clave de una copia, los ficheros reciben una cerradura nueva, pero
 
 «Cifrar automáticamente lo nuevo» mantiene la copia abierta, y con ella lo que sale de la clave, en la memoria del navegador. Al rato de no tocar nada se oculta lo que hay en ella, y para volver a verlo se pide la clave.
 
+Las miniaturas y lo que se ve sin guardar se descifran en memoria. De cada fichero se comprueba antes que nadie lo ha tocado. Se guardan solo las últimas 300 miniaturas, y se borran al cerrar la copia o al rato de no tocar nada. Cipher no escribe nada de esto en el disco, pero no controla lo que haga el navegador: con ficheros muy grandes puede usar su carpeta temporal, y el sistema puede pasar memoria al disco. Si te preocupa que alguien se lleve el ordenador, cifra también el disco (BitLocker, FileVault).
+
 Una copia en la nube no sustituye a otra en casa: si pierdes la clave, o alguien vacía tu cuenta, te quedas sin ella.
 
 ## La página

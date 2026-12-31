@@ -1,5 +1,5 @@
 /* ---------- La pantalla «Copias» ----------
- * S.copy, mientras hay una abierta: { copy, motor, files, query, report, gone, checked, key, code, stale, auto, watch,
+ * S.copy, mientras hay una abierta: { copy, motor, files, look, explorer, thumbs, report, gone, checked, key, code, stale, auto, watch,
  * veiled }. `auto` es que se quiere vigilar la carpeta; `watch`, que se está vigilando. */
 const canCopy = !!window.showDirectoryPicker;
 const draft = {}; // lo elegido para una copia nueva: { source, dest }
@@ -8,6 +8,7 @@ function closeCopy() {
   if (!s) return;
   S.copy = null;
   stopWatch(s);
+  dropThumbs(s);
   const end = () => { s.copy.wipe(); s.motor.close(); };
   if (s.copy.turn) s.copy.turn.then(end); else end(); // si estaba escribiendo, que antes deje el índice bien
 }
@@ -161,7 +162,7 @@ async function copyTask(work) {
 }
 function openedCopy(copy, extra) {
   closeCopy();
-  S.copy = Object.assign({ copy, motor: new Motor(true), files: [], query: '' }, extra);
+  S.copy = Object.assign({ copy, motor: new Motor(true), files: [] }, extra);
   return S.copy;
 }
 async function bringUpToDate(s, task) {
@@ -271,7 +272,9 @@ function renderCopy(quietly) {
   const c = s.copy;
   const r = s.report;
   const main = el('div', { class: 'principal resultado' });
-  const add = (...kids) => main.append(...kids.filter(Boolean));
+  const rest = el('div', { class: 'principal resultado' }); // lo que va debajo de la lista
+  let part = main;
+  const add = (...kids) => part.append(...kids.filter(Boolean));
   let title = 'Copia de ' + c.name;
   let text = plural(c.files.size, 'fichero', 'ficheros') + ', ' + bytes(c.size) + '. ' + (c.updated ? 'Actualizada el ' + dateTime(c.updated) + '.' : 'Sin terminar.');
   if (r) {
@@ -283,7 +286,18 @@ function renderCopy(quietly) {
   if (s.rekeyed && !r) { title = 'Clave cambiada'; text = 'La copia de ' + c.name + ' ya solo se abre con la clave nueva.'; }
   add(el('div', null, el('h2', { id: 't-copias', tabindex: '-1', text: title }), el('p', { class: 'entrada', text })));
   const seal = () => receipt(c.id, null, 'La matrícula de esta copia, en dibujo. Sirve para reconocerla entre otras y no hay que guardarla.');
-  const place = () => { if (quietly) $('#v-copias > .principal').replaceWith(main); else $('#v-copias').replaceChildren(main, seal()); };
+  const place = () => {
+    const parts = $$('#v-copias > .principal');
+    if (quietly && !s.veiled && s.explorer && s.explorer.node.isConnected && parts.length === 2) { // lo de en medio no se mueve
+      parts[0].replaceWith(main);
+      parts[1].replaceWith(rest);
+      s.explorer.refresh();
+      return;
+    }
+    s.explorer = s.veiled ? null : explorer(s);
+    $('#v-copias').replaceChildren(main, seal(), ...(s.veiled ? [] : [s.explorer.node, rest]));
+    if (s.explorer) s.explorer.restore();
+  };
 
   if (s.veiled) { // un rato sin tocar nada: sigue cifrando lo que llega, pero sin enseñar lo que hay
     add(watchBlock(s), block(el('p', { text: 'Llevabas un rato sin tocar nada, así que Cipher ha ocultado lo que hay en la copia. ' + (s.watch ? 'Sigue cifrando lo que llegue.' : '') }), el('div', { class: 'fila' }, button('Ver la copia', () => unveil(s), { class: 'b principal-b' }), button('Cerrar', () => { closeCopy(); renderCopies(); }, null))));
@@ -318,7 +332,7 @@ function renderCopy(quietly) {
   el('div', { class: 'fila' },
     c.source ? button('Actualizar la copia', () => updateNow(s), { class: first ? 'b principal-b' : 'b', icon: 'carpeta' }) : button('Elegir la carpeta original y actualizar', () => chooseSource(s, true), { icon: 'carpeta' }),
     button('Cerrar', () => { closeCopy(); renderCopies(); show('copias'); }, null))), c.source ? watchBlock(s) : null);
-  add(copyList(s));
+  part = rest; // aquí, en medio, va la lista
 
   // --- lo que ya solo está aquí
   const gone = s.gone ? [...s.gone] : [];
@@ -346,34 +360,9 @@ function renderCopy(quietly) {
 }
 const missingEnc = (s, path) => { const f = s.copy.files.get(path); return !!f && !s.copy.there.has(f.file); };
 
-/* Lista con buscador. En una copia abierta deja ver y guardar; desde el índice suelto dice qué .enc hay que bajar. */
-function copyList(s) {
-  const versions = new Map();
-  for (const f of s.copy.old) versions.set(f.path, (versions.get(f.path) || 0) + 1);
-  const all = [...s.copy.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file })).sort((a, b) => byName.compare(a.name, b.name));
-  const list = el('ul', { class: 'lista' });
-  const search = el('input', { type: 'text', id: 'busca', placeholder: 'Buscar por nombre o carpeta', 'aria-label': 'Buscar en la copia', autocomplete: 'off', spellcheck: 'false' });
-  const row = (f, i) => {
-    const cut = f.name.lastIndexOf('/');
-    const name = baseName(f.name).replace(HIDDEN, '');
-    const n = versions.get(f.name);
-    return el('li', null, el('span', null, icon('fichero')), el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), el('small', { text: s.loose ? baseName(f.enc) : (cut > 0 ? f.name.slice(0, cut) : dateTime(f.mtime)) + (s.gone && s.gone.has(f.name) ? '. Ya solo está en la copia' : '') })), el('span', { class: 'cuanto', text: bytes(f.size) }),
-      n ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Versiones anteriores de ' + name, title: plural(n, 'versión anterior', 'versiones anteriores'), onclick: () => showVersions(f.name, s) }, icon('reloj')) : null, fileButtons(f, name, s, () => preview(i, s)));
-  };
-  const fill = () => {
-    s.query = search.value;
-    const words = strip(search.value).split(/\s+/).filter(Boolean);
-    s.files = words.length ? all.filter((f) => { const t = strip(f.name); return words.every((w) => t.includes(w)); }) : all;
-    list.replaceChildren(...s.files.slice(0, 100).map(row), ...(s.files.length > 100 ? [el('li', { class: 'ayuda', text: 'y ' + nf(s.files.length - 100, 0) + ' más. Busca para encontrarlos.' })] : !s.files.length ? [el('li', { class: 'ayuda', text: all.length ? 'Nada con ese nombre.' : 'Todavía no hay nada.' })] : []));
-  };
-  search.value = s.query;
-  search.oninput = fill;
-  fill();
-  return block(el('h3', { text: 'Lo que hay en la copia' }), all.length > 8 ? el('div', { class: 'todo' }, search) : null, list);
-}
 function fileButtons(f, name, s, see) {
   if (s.loose) return el('button', { type: 'button', class: 'redondo', 'aria-label': 'Copiar el nombre que tiene ' + name + ' en la copia', title: 'Copiar su nombre en la copia', onclick: () => copy(baseName(f.enc)) }, icon('copiar'));
-  return [previewKind(f.name, f.size) ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Ver ' + name, title: 'Ver sin guardar', onclick: see }, icon('ver')) : null,
+  return [see && previewKind(f.name, f.size) ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Ver ' + name, title: 'Ver sin guardar', onclick: see }, icon('ver')) : null,
     el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar ' + name, title: 'Guardar', onclick: () => { for (const d of $$('#ventana[open]')) d.close(); saveOne(f, s); } }, icon('guardar'))];
 }
 function showVersions(path, s) {
@@ -391,14 +380,14 @@ function printCopySheet(s) {
 /* ---------- El índice abierto suelto, sin la carpeta (en el móvil) ---------- */
 async function showIndex(p) {
   const copy = FolderCopy.parse(await (await entryBlob(S.session.motor, p.sid, 0)).text());
-  S.session.index = { copy, loose: true, files: [], query: '' };
+  S.session.index = { copy, loose: true, files: [] };
   renderIndex();
 }
 function renderIndex() {
   const s = S.session.index;
   const main = el('div', { class: 'principal resultado' }, el('div', null, el('h2', { id: 't-resultado', tabindex: '-1', text: 'Copia de ' + s.copy.name }),
     el('p', { class: 'entrada', text: 'Esto es el índice: dice cómo se llama cada fichero en la copia. Busca el que quieras, copia su nombre, descárgalo y ábrelo aquí mismo sin volver a escribir la clave.' })),
-  button('Abrir uno descargado', () => $('#entrada-copia').click(), { class: 'b principal-b', icon: 'fichero' }), copyList(s), block(button('Cerrar y borrar de la pantalla', () => startOver(), null)));
+  button('Abrir uno descargado', () => $('#entrada-copia').click(), { class: 'b principal-b', icon: 'fichero' }), explorer(s).node, block(button('Cerrar y borrar de la pantalla', () => startOver(), null)));
   $('#v-resultado').replaceChildren(main, receipt(s.copy.id, null, 'La matrícula de esta copia, en dibujo.'));
   show('resultado');
   focusTitle('t-resultado');

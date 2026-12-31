@@ -1,0 +1,296 @@
+/* ---------- Lo que hay en la copia: carpetas, miniaturas y buscador ----------
+ * s.look recuerda cómo se está mirando, para que siga igual al actualizar la copia o al volver a esta pantalla.
+ * Los nombres salen del índice, ya descifrado. Las miniaturas, de los ficheros: se descifra el que se ve en pantalla y,
+ * en cuanto está la miniatura, se suelta. */
+const GROUPS = {
+  foto: ['Fotos', 'foto', 'jpg jpeg jfif png gif webp avif heic heif bmp ico svg tif tiff psd dng cr2 cr3 nef arw orf rw2 raf'],
+  video: ['Vídeos', 'video', 'mp4 m4v mov webm ogv avi mkv wmv mpg mpeg 3gp mts m2ts flv'],
+  musica: ['Música', 'musica', 'mp3 m4a aac ogg oga opus wav flac wma aiff mid amr'],
+  documento: ['Documentos', 'fichero', 'pdf doc docx odt rtf xls xlsx ods csv ppt pptx odp txt md epub pages numbers key'],
+  otro: ['Otros', 'fichero', ''],
+};
+const GROUP_OF = new Map(Object.entries(GROUPS).flatMap(([g, x]) => x[2].split(' ').map((ext) => [ext, g])));
+const groupOf = (name) => GROUP_OF.get(extension(name)) || 'otro';
+const ORDERS = {
+  nombre: ['Nombre', (a, b) => a.n - b.n], // ya vienen en ese orden
+  recientes: ['Más recientes', (a, b) => b.mtime - a.mtime || a.n - b.n],
+  antiguos: ['Más antiguos', (a, b) => a.mtime - b.mtime || a.n - b.n],
+  grandes: ['Más grandes', (a, b) => b.size - a.size || a.n - b.n],
+};
+const BATCH = 120; // cuántos se ponen de golpe. Los siguientes, al ir bajando
+const THUMB = 320; // píxeles de lado
+const THUMB_FROM = 4e7; // de un fichero mayor no se hace miniatura: habría que descifrarlo entero
+const monthYear = (ms) => { const t = new Date(ms).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
+
+/* Una imagen, o el principio de un vídeo, en un cuadrado pequeño. */
+async function squareOf(blob, kind) {
+  const cv = el('canvas', { width: THUMB, height: THUMB });
+  const g = cv.getContext('2d');
+  g.imageSmoothingQuality = 'medium';
+  const draw = (node, w, h) => { // llena el cuadrado, y lo que sobra queda fuera
+    const scale = THUMB / Math.min(w, h);
+    g.drawImage(node, (THUMB - w * scale) / 2, (THUMB - h * scale) / 2, w * scale, h * scale);
+    return cv;
+  };
+  const whole = kind === 'imagen' && await createImageBitmap(blob).catch(() => null);
+  if (whole) try { return draw(whole, whole.width, whole.height); } finally { whole.close(); } // sin esperar a que el navegador suelte la foto entera
+  const url = URL.createObjectURL(blob);
+  const node = kind === 'video' ? el('video', { muted: true, playsinline: true, preload: 'auto' }) : el('img'); // los SVG, con <img>
+  try {
+    await new Promise((resolve, reject) => {
+      const late = setTimeout(reject, 15000);
+      const end = (f) => () => { clearTimeout(late); f(); };
+      node.onerror = end(reject);
+      if (kind === 'video') {
+        node.muted = true;
+        node.onloadeddata = () => { if (!node.videoWidth) { end(reject)(); return; } node.onseeked = end(resolve); node.currentTime = Math.min(1, (node.duration || 0) / 3); };
+      } else node.onload = end(resolve);
+      node.src = url;
+    });
+    return draw(node, node.videoWidth || node.naturalWidth || THUMB, node.videoHeight || node.naturalHeight || THUMB);
+  } finally { URL.revokeObjectURL(url); node.removeAttribute('src'); if (kind === 'video') node.load(); }
+}
+/* Las miniaturas: tres a la vez, primero las que se están viendo, y guardando solo las últimas. */
+class Thumbs {
+  constructor(copy) { Object.assign(this, { copy, made: new Map(), wanted: new Map(), motors: new Set(), idle: [], running: 0 }); }
+  static key(f) { return f.enc + '|' + f.size + '|' + f.mtime; }
+  static possible(f) { const pv = f.size > 0 && f.size <= THUMB_FROM && previewKind(f.name, f.size); return pv && (pv.kind === 'imagen' || pv.kind === 'video') ? pv : null; }
+  want(f, place) {
+    const k = Thumbs.key(f);
+    const have = this.made.get(k);
+    if (have === undefined) { this.wanted.set(k, { f, place }); this.pump(); return; }
+    if (!have) return; // no se pudo
+    this.made.delete(k); // pasa a ser la última usada
+    this.made.set(k, have);
+    place(have);
+  }
+  leave(f) { this.wanted.delete(Thumbs.key(f)); }
+  pump() { while (this.running < 3 && this.wanted.size && !this.closed) { this.running++; this.lane().finally(() => { this.running--; }); } }
+  async lane() {
+    const motor = this.idle.pop() || new Motor(true);
+    this.motors.add(motor);
+    while (this.wanted.size && !this.closed) {
+      const [k, { f, place }] = this.wanted.entries().next().value;
+      this.wanted.delete(k);
+      let cv = null;
+      try {
+        const pv = Thumbs.possible(f);
+        cv = await squareOf(await reading({ copy: this.copy, motor }, { name: f.name, enc: f.enc, size: f.size, mtime: f.mtime }, (sid, i) => entryBlob(motor, sid, i, pv.type)), pv.kind);
+      } catch (e) { /* se queda el dibujo de su tipo */ }
+      if (this.closed) { if (cv) cv.width = 0; break; }
+      this.made.set(k, cv);
+      if (cv) place(cv);
+      for (const [old, c] of this.made) { // lo que hace rato que no se ve
+        if (this.made.size <= 300) break;
+        this.made.delete(old);
+        if (c) { c.remove(); c.width = 0; }
+      }
+    }
+    if (!this.closed) this.idle.push(motor);
+  }
+  end() {
+    this.closed = true;
+    this.wanted.clear();
+    for (const m of this.motors) m.close();
+    for (const c of this.made.values()) if (c) { c.remove(); c.width = 0; }
+    this.made.clear();
+  }
+}
+function dropThumbs(s) { if (s.thumbs) s.thumbs.end(); s.thumbs = null; }
+
+/* El bloque entero. `refresh` lo pone al día sin tocar lo que se esté escribiendo o eligiendo arriba. */
+function explorer(s) {
+  const look = s.look = s.look || { folder: '', query: '', kind: '', date: '', month: '', from: '', to: '', order: 'nombre', view: '', places: new Map() };
+  const c = s.copy;
+  let all = [];
+  let versions = new Map();
+  let shown = 0;
+
+  const search = el('input', { type: 'text', id: 'busca', placeholder: 'Buscar por nombre o carpeta', 'aria-label': 'Buscar en la copia', autocomplete: 'off', spellcheck: 'false' });
+  const date = el('select', { id: 'busca-fecha', 'aria-label': 'Fecha' });
+  const month = el('select', { id: 'busca-mes', 'aria-label': 'Mes' });
+  const order = el('select', { id: 'busca-orden', 'aria-label': 'Orden' }, Object.entries(ORDERS).map(([v, x]) => el('option', { value: v, text: x[0] })));
+  const from = el('input', { type: 'date', id: 'busca-desde' });
+  const to = el('input', { type: 'date', id: 'busca-hasta' });
+  const between = el('div', { class: 'fechas' }, el('label', { for: 'busca-desde', text: 'Desde' }), from, el('label', { for: 'busca-hasta', text: 'hasta' }), to);
+  const kinds = el('div', { class: 'tipos', role: 'group', 'aria-label': 'Tipo de fichero' });
+  const crumbs = el('nav', { class: 'migas', 'aria-label': 'Carpeta' });
+  const count = el('p', { class: 'ayuda', role: 'status' });
+  const actions = el('div', { class: 'fila' });
+  const list = el('ul', { class: 'lista' });
+  const mode = (v, label) => button(label, () => { look.view = v; look.places.clear(); fill(); }, { class: 'b chico', icon: v });
+  const views = s.loose ? null : el('div', { class: 'vistas', role: 'group', 'aria-label': 'Cómo verlo' }, mode('mosaico', 'Miniaturas'), mode('lista', 'Lista'));
+
+  const filtering = () => !!(look.query.trim() || look.kind || look.date);
+  const placeKey = () => look.folder + (filtering() ? '?' : ''); // para volver a cada carpeta por donde se iba
+  const limits = () => { // las fechas elegidas, en milisegundos
+    if (!look.date) return null;
+    const day = (text, plus, none) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text); return m ? new Date(+m[1], m[2] - 1, +m[3] + plus).getTime() : none; };
+    if (look.date === 'entre') return [day(look.from, 0, -Infinity), day(look.to, 1, Infinity)];
+    const y = +look.date;
+    return look.month === '' ? [new Date(y, 0).getTime(), new Date(y + 1, 0).getTime()] : [new Date(y, +look.month).getTime(), new Date(y, +look.month + 1).getTime()];
+  };
+  const options = (select, list, value) => { select.replaceChildren(...list.map(([v, text]) => el('option', { value: v, text }))); select.value = value; };
+
+  function read() {
+    versions = new Map();
+    for (const f of c.old) versions.set(f.path, (versions.get(f.path) || 0) + 1);
+    all = [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, group: groupOf(name) })).sort((a, b) => byName.compare(a.name, b.name));
+    all.forEach((f, i) => { const d = new Date(f.mtime); Object.assign(f, { n: i, year: d.getFullYear(), month: d.getMonth() }); });
+    if (!look.view) look.view = !s.loose && all.filter((f) => f.group === 'foto').length > all.length / 3 ? 'mosaico' : 'lista';
+    while (look.folder && !all.some((f) => f.name.startsWith(look.folder))) look.folder = look.folder.slice(0, look.folder.lastIndexOf('/', look.folder.length - 2) + 1); // ya no está
+  }
+  function go(folder) {
+    const from = look.folder;
+    look.folder = folder;
+    fill();
+    const back = $$('.carpeta .abre', list).find((b) => from.startsWith(b.dataset.ruta)); // al volver, la carpeta de la que se sale
+    const here = back || $('[aria-current]', crumbs);
+    if (here) here.focus({ preventScroll: true });
+  }
+
+  // ---- cada cosa de la lista
+  const seen = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!s.thumbs) return; // se ha cerrado u ocultado
+      if (!isIntersecting) s.thumbs.leave(target.file);
+      else if (!$('canvas', target)) s.thumbs.want(target.file, (cv) => { if (target.isConnected) { cv.setAttribute('aria-hidden', 'true'); target.append(cv); } });
+    }
+  }, { root: list, rootMargin: '200px' });
+  const more = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) add(BATCH); }, { root: list, rootMargin: '900px' });
+  const picture = (f) => { // el dibujo de su tipo, y encima la miniatura cuando esté
+    const box = el('span', { class: 'hueco', 'data-tipo': f.group }, icon(GROUPS[f.group][1]), el('small', { text: extension(f.name).toUpperCase() }));
+    if (!s.loose && look.view === 'mosaico' && Thumbs.possible(f)) { box.file = f; seen.observe(box); }
+    return box;
+  };
+  const clock = (f, name) => {
+    const n = versions.get(f.name);
+    return n ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Versiones anteriores de ' + name, title: plural(n, 'versión anterior', 'versiones anteriores'), onclick: () => showVersions(f.name, s) }, icon('reloj')) : null;
+  };
+  const folderItem = (d) => {
+    const text = [el('span', { text: d.name.replace(HIDDEN, ''), title: d.path.slice(0, -1) }), el('small', { text: plural(d.count, 'fichero', 'ficheros') + (look.view === 'lista' ? ', ' + bytes(d.size) : '') })];
+    return el('li', { class: 'carpeta' }, el('button', { type: 'button', class: 'abre', 'data-ruta': d.path, onclick: () => go(d.path) }, look.view === 'lista' ? icon('carpeta') : el('span', { class: 'hueco' }, icon('carpeta')), el('span', { class: 'nombre' }, text)));
+  };
+  const fileItem = (f, i) => {
+    const cut = f.name.lastIndexOf('/');
+    const name = baseName(f.name).replace(HIDDEN, '');
+    const gone = s.gone && s.gone.has(f.name);
+    if (look.view === 'mosaico') {
+      const see = previewKind(f.name, f.size);
+      return el('li', null, see ? el('button', { type: 'button', class: 'abre', 'aria-label': 'Ver ' + name, title: f.name, onclick: () => preview(i, s) }, picture(f)) : el('span', { class: 'abre', title: f.name }, picture(f)),
+        el('div', { class: 'rotulo' }, el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), el('small', { text: gone ? 'Solo en la copia' : bytes(f.size) })), clock(f, name), fileButtons(f, name, s, null)));
+    }
+    return el('li', null, el('span', null, icon(GROUPS[f.group][1])), el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), el('small', { text: s.loose ? baseName(f.enc) : (cut > 0 && filtering() ? f.name.slice(0, cut) : dateTime(f.mtime)) + (gone ? '. Ya solo está en la copia' : '') })), el('span', { class: 'cuanto', text: bytes(f.size) }),
+      clock(f, name), fileButtons(f, name, s, () => preview(i, s)));
+  };
+  function add(n) { // los siguientes. Por fechas, con el mes delante
+    const months = look.order === 'recientes' || look.order === 'antiguos';
+    const out = [];
+    for (const end = Math.min(s.files.length, shown + n); shown < end; shown++) {
+      const f = s.files[shown];
+      const m = months && monthYear(f.mtime);
+      if (m && (!shown || m !== monthYear(s.files[shown - 1].mtime))) out.push(el('li', { class: 'corte', text: m }));
+      out.push(fileItem(f, shown));
+    }
+    more.disconnect();
+    const last = $('.sigue', list);
+    if (last) last.remove();
+    list.append(...out);
+    if (shown < s.files.length) { const next = el('li', { class: 'sigue', 'aria-hidden': 'true' }); list.append(next); more.observe(next); }
+  }
+
+  function fill() {
+    look.at = placeKey();
+    const inside = all.filter((f) => f.name.startsWith(look.folder));
+
+    // --- los controles
+    const years = [...new Set(inside.map((f) => f.year))].sort((a, b) => b - a);
+    if (/^\d+$/.test(look.date) && !years.includes(+look.date)) years.push(+look.date);
+    options(date, [['', 'Cualquier fecha'], ...years.map((y) => [y, y]), ['entre', 'Entre dos fechas']], look.date);
+    const byYear = /^\d+$/.test(look.date);
+    month.hidden = !byYear;
+    between.hidden = look.date !== 'entre';
+    if (byYear) {
+      const months = [...new Set(inside.filter((f) => f.year === +look.date).map((f) => f.month))].sort((a, b) => a - b);
+      if (look.month !== '' && !months.includes(+look.month)) look.month = '';
+      options(month, [['', 'Todo el año'], ...months.map((m) => [m, new Date(2026, m, 1).toLocaleDateString('es-ES', { month: 'long' })])], look.month);
+    }
+    order.value = look.order;
+    list.classList.toggle('mosaico', look.view === 'mosaico');
+    if (views) [...views.children].forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (look.view === 'mosaico'))));
+
+    // --- lo que cumple
+    const words = strip(look.query).split(/\s+/).filter(Boolean);
+    const range = limits();
+    const found = inside.filter((f) => {
+      if (range && !(f.mtime >= range[0] && f.mtime < range[1])) return false;
+      if (!words.length) return true;
+      f.plain = f.plain || strip(f.name);
+      return words.every((w) => f.plain.includes(w));
+    });
+    const totals = {};
+    for (const f of found) totals[f.group] = (totals[f.group] || 0) + 1;
+    const present = Object.keys(GROUPS).filter((g) => totals[g] || look.kind === g);
+    kinds.hidden = present.length < 2 && !look.kind;
+    kinds.replaceChildren(...[['', 'Todo', found.length], ...present.map((g) => [g, GROUPS[g][0], totals[g] || 0])].map(([g, label, n]) => el('button', { type: 'button', class: 'b chico', 'aria-pressed': String(look.kind === g), onclick: (e) => { const again = document.activeElement === e.currentTarget; look.kind = g; fill(); if (again) $('[aria-pressed=true]', kinds).focus(); } }, el('span', { text: label }), el('small', { text: nf(n, 0) }))));
+    const match = look.kind ? found.filter((f) => f.group === look.kind) : found;
+
+    // --- sin buscar nada, lo de esta carpeta; buscando, también lo de las de dentro
+    const folders = new Map();
+    s.files = [];
+    if (filtering()) s.files = match; else for (const f of match) {
+      const cut = f.name.indexOf('/', look.folder.length);
+      if (cut < 0) { s.files.push(f); continue; }
+      const path = f.name.slice(0, cut + 1);
+      const d = folders.get(path) || { path, name: path.slice(look.folder.length, -1), count: 0, size: 0 };
+      d.count++;
+      d.size += f.size;
+      folders.set(path, d);
+    }
+    s.files.sort(ORDERS[look.order][1]);
+
+    const parts = look.folder.split('/').filter(Boolean);
+    crumbs.hidden = !parts.length;
+    const names = [c.name, ...parts].map((n) => n.replace(HIDDEN, ''));
+    crumbs.replaceChildren(...names.map((name, i) => (i === names.length - 1 ? el('b', { 'aria-current': 'page', tabindex: '-1', text: name }) : [el('button', { type: 'button', class: 'b texto', text: name, onclick: () => go(parts.slice(0, i).map((p) => p + '/').join('')) }), icon('sigue')])).flat());
+
+    const some = folders.size && s.files.length ? ' y ' : '';
+    count.textContent = filtering() ? (match.length ? plural(match.length, 'fichero encontrado', 'ficheros encontrados') + ' (' + bytes(match.reduce((a, f) => a + f.size, 0)) + ')' : 'No hay nada así') + (look.folder ? ' en «' + parts[parts.length - 1] + '».' : '.')
+      : !all.length ? 'Todavía no hay nada.' : (folders.size ? plural(folders.size, 'carpeta', 'carpetas') : '') + some + (s.files.length ? plural(s.files.length, 'fichero', 'ficheros') : '') + '.';
+    actions.replaceChildren(...[
+      filtering() ? button('Quitar los filtros', () => { Object.assign(look, { query: '', kind: '', date: '', month: '', from: '', to: '' }); search.value = from.value = to.value = ''; fill(); search.focus(); }, { class: 'b chico' }) : null,
+      filtering() && look.folder ? button('Buscar en toda la copia', () => { look.folder = ''; fill(); search.focus(); }, { class: 'b chico' }) : null,
+      !s.loose && match.length && match.length < all.length ? button(filtering() ? (match.length === 1 ? 'Recuperarlo' : 'Recuperarlos') : 'Recuperar esta carpeta', () => recover(s, match.map((f) => f.name)), { class: 'b chico', icon: 'guardar' }) : null].filter(Boolean));
+    actions.hidden = !actions.children.length;
+
+    // --- y la lista
+    if (!s.loose) s.thumbs = s.thumbs || new Thumbs(c);
+    if (s.thumbs) s.thumbs.wanted.clear();
+    seen.disconnect();
+    more.disconnect();
+    shown = 0;
+    const was = look.places.get(look.at) || { top: 0, shown: BATCH };
+    list.replaceChildren(...[...folders.values()].map(folderItem));
+    list.hidden = !folders.size && !s.files.length;
+    add(Math.max(BATCH, was.shown));
+    list.scrollTop = was.top;
+  }
+
+  list.addEventListener('scroll', () => { if (list.isConnected && list.clientHeight) look.places.set(look.at, { top: list.scrollTop, shown }); }, { passive: true });
+  const changed = (set) => () => { set(); look.places.delete(placeKey()); list.scrollTop = 0; fill(); };
+  search.oninput = changed(() => { look.query = search.value; });
+  date.onchange = changed(() => { look.date = date.value; look.month = ''; });
+  month.onchange = changed(() => { look.month = month.value; });
+  from.onchange = to.onchange = changed(() => { look.from = from.value; look.to = to.value; });
+  order.onchange = changed(() => { look.order = order.value; look.places.clear(); });
+  search.value = look.query;
+  from.value = look.from;
+  to.value = look.to;
+
+  read();
+  const node = el('section', { class: 'bloque explorador resultado' }, el('div', { class: 'fila entre' }, el('h3', { text: 'Lo que hay en la copia' }), views),
+    all.length ? el('div', { class: 'buscador' }, search, date, month, order) : null, all.length ? between : null, kinds, crumbs, count, list, actions);
+  if (!all.length) kinds.hidden = true;
+  fill();
+  return { node, refresh() { read(); fill(); }, restore() { const was = look.places.get(look.at); if (was) list.scrollTop = was.top; } };
+}
