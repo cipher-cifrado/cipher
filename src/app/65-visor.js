@@ -28,7 +28,7 @@ async function preview(index, s = S.session, files = s.files) {
   d.replaceChildren(el('div', null,
     el('header', null, el('h2', { id: 't-visor', text: baseName(f.name).replace(HIDDEN, '') }), turn ? el('p', { class: 'ayuda', text: nf(at + 1, 0) + ' de ' + nf(seen.length, 0) }) : null),
     el('div', { class: 'utiles' }, near, turn ? tool('atras', 'Anterior', () => turn(-1)) : null, turn ? tool('sigue', 'Siguiente', () => turn(1)) : null, tool('guardar', 'Guardar', () => saveOne(f, s)),
-      s === S.copy && !f.as ? tool('papelera', 'Eliminar', remove) : null),
+      s === S.copy && !s.loose && !f.as ? tool('papelera', 'Eliminar', remove) : null),
     tool('quitar', 'Cerrar', () => d.close(), { autofocus: true }), area));
   let view = null; // la foto, cuando esté
   d.onkeydown = (e) => {

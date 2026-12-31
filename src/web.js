@@ -22,7 +22,6 @@ if (window.launchQueue) {
 }
 /* Instalarla. Chrome y Edge avisan de que se puede y abren su ventana. En el iPhone no hay aviso: se cuentan los pasos. */
 let installPrompt = null;
-const isApple = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function offerInstall(yes) {
   $('#instalar').hidden = $('#instalar-pie').hidden = !yes;

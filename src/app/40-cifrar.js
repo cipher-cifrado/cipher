@@ -5,7 +5,7 @@ function show(view) {
   current = view;
   for (const v of VIEWS) $('#v-' + v).hidden = v !== view;
   const tab = ['copias', 'buzon', 'ayuda'].includes(view) ? view : 'inicio';
-  for (const b of $$('.menu [data-vista]')) if (b.dataset.vista === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  if (view !== 'proceso') for (const b of $$('.menu [data-vista]')) if (b.dataset.vista === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   $('.menu').inert = view === 'proceso';
   $('#borrar-todo').hidden = view === 'proceso' || !anythingToWipe();
   scrollTo(0, 0);

@@ -84,8 +84,15 @@ async function stretch(kdf, password, version, task) {
 
 /* Algo en marcha que se puede cancelar. */
 class Task {
-  constructor(show) { this.motors = new Set(); this.cancelled = false; this.show = show; } // show: dónde se cuenta cómo va
+  constructor(show) { // show: dónde se cuenta cómo va
+    this.motors = new Set();
+    this.cancelled = false;
+    this.show = show;
+    this.halted = new Promise((_, reject) => { this.halt = () => reject(new C.CipherError('ABORTED')); });
+    this.halted.catch(() => {});
+  }
   motor() { const m = new Motor(true); this.motors.add(m); return m; }
   check() { if (this.cancelled) throw new C.CipherError('ABORTED'); }
-  cancel() { this.cancelled = true; for (const m of this.motors) m.close(); }
+  or(promise) { return Promise.race([promise, this.halted]); } // para lo que no se puede parar: al cancelar, se deja de esperar
+  cancel() { this.cancelled = true; this.halt(); for (const m of this.motors) m.close(); }
 }

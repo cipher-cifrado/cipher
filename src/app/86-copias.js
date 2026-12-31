@@ -7,12 +7,13 @@ function closeCopy() {
   const s = S.copy;
   if (!s) return;
   S.copy = null;
+  backButton();
   stopWatch(s);
   dropThumbs(s);
   const end = () => { s.copy.wipe(); s.motor.close(); };
   if (s.copy.turn) s.copy.turn.then(end); else end(); // si estaba escribiendo, que antes deje el índice bien
 }
-const NO_FOLDER = 'No encuentro la carpeta. Puede que se haya movido o que falte conectar el disco.';
+const NO_FOLDER = isMobile ? 'No encuentro la copia en esa carpeta. Comprueba que tienes conexión, o vuelve a elegirla.' : 'No encuentro la carpeta. Puede que se haya movido o que falte conectar el disco.';
 const pickFolder = (id, mode) => showDirectoryPicker({ id, mode }).catch((e) => { if (e.name !== 'AbortError') toast(explain(e)); return null; });
 
 /* La carpeta de una copia: la elegida, o la única copia que haya dentro. */
@@ -39,23 +40,12 @@ const copyHow = (c) => ({ kdf: (c.locks.find((l) => !l.recovery) || c.locks[0]).
 
 async function renderCopies() {
   const box = $('#v-copias');
-  if (S.copy) { renderCopy(); return; }
+  if (S.copy) { if (S.copy.loose) renderLoose(S.copy); else renderCopy(); return; }
+  if (!canCopy) { await renderReading(); return; }
   const main = el('div', { class: 'principal resultado' });
   const aside = el('aside', { class: 'comprobante solo-ancho' }, Seal.of(S.nextId, 0), el('h3', { text: 'De la copia no se pierde nada' }), el('p', { class: 'ayuda', text: 'Si borras un fichero de tu carpeta, la copia lo conserva. Y si lo cambias, o metes otro con el mismo nombre, guarda también el de antes.' }), howBlock('Con qué se cifra', { kdf: C.LEVELS.alto.kdf }));
   main.append(el('div', null, el('h2', { id: 't-copias', tabindex: '-1', text: 'Copia cifrada de una carpeta' }),
     el('p', { class: 'entrada', text: 'Tú sigues usando tu carpeta de siempre, sin cifrar. Cipher deja en otra una copia cifrada, por ejemplo en la que sincroniza Google Drive. La primera vez lo cifra todo; después, solo lo nuevo y lo que haya cambiado.' })));
-  if (!canCopy) {
-    const choose = async (input) => { if (!(await canLeave())) return; startOver(); $(input).click(); };
-    main.append(block(el('h3', { text: 'Ver una copia aquí' }), el('p', { text: 'Podrás buscar en ella y ver las fotos en miniatura.' }),
-      el('ol', { class: 'pasos' }, canPickFolder ? el('li', { text: 'Elige la carpeta «Copia de…».' }) : [
-        el('li', { text: 'Pulsa el botón y busca la carpeta «Copia de…». Si está en Google Drive, suele salir en el menú de esa misma ventana.' }),
-        el('li', { text: 'Marca «indice.enc» y los ficheros que quieras ver, o todos.' })], el('li', { text: 'Escribe la clave de la copia.' })),
-      canPickFolder ? button('Elegir la carpeta', () => choose('#entrada-carpeta'), { class: 'b principal-b', icon: 'carpeta' }) : button('Elegir los ficheros', () => choose('#entrada-ficheros'), { class: 'b principal-b', icon: 'fichero' }),
-      canPickFolder ? null : el('p', { class: 'ayuda', text: 'Lo que marques se descargará al teléfono, cifrado. Si la copia es grande, empieza solo con «indice.enc»: verás la lista de todo y podrás elegir después.' })),
-    block(el('h3', { text: 'Hacer copias' }), el('p', { text: 'Se hacen con Chrome o Edge, en un ordenador. Este navegador no deja trabajar con carpetas de forma segura.' })));
-    box.replaceChildren(main, aside);
-    return;
-  }
   const known = await rememberedCopies();
   if (S.copy) return; // se ha abierto una mientras se leía
   if (known.length) {
@@ -121,7 +111,7 @@ async function askCopyKey(name, label, prepare, wrong) {
   const eye = button('Ver', () => { key.type = key.type === 'password' ? 'text' : 'password'; eye.lastChild.textContent = key.type === 'text' ? 'Ocultar' : 'Ver'; key.focus(); }, { class: 'b texto' });
   const note = el('p', { class: 'ayuda ojo', role: 'alert', text: wrong || '' });
   onEnter([key], () => $('#ventana .principal-b').click());
-  const v = await ask('Copia de ' + name, [el('div', null, el('label', { for: 'pide-copia', text: 'Su clave' }), el('div', { class: 'campo' }, key, eye)), note], [{ label, value: 'ok', main: true, check: async () => {
+  const v = await ask(name ? 'Copia de ' + name : 'La clave de la copia', [el('div', null, el('label', { for: 'pide-copia', text: 'Su clave' }), el('div', { class: 'campo' }, key, eye)), note], [{ label, value: 'ok', main: true, check: async () => {
     if (!key.value) { note.textContent = 'Falta la clave.'; key.focus(); return false; }
     const error = prepare ? await prepare() : '';
     note.textContent = error;
@@ -129,9 +119,9 @@ async function askCopyKey(name, label, prepare, wrong) {
   } }, { label: 'Cancelar', value: null }]);
   return v === 'ok' ? key.value : '';
 }
-/* Pide la clave las veces que haga falta. `run` devuelve 'BAD_KEY' si no era esa. */
-async function withKey(name, label, prepare, run) {
-  for (let wrong = ''; ; wrong = 'Esa no es la clave de esta copia. Revisa mayúsculas, espacios y el idioma del teclado.') {
+/* Pide la clave las veces que haga falta. `run` devuelve 'BAD_KEY' si no era esa. `note`, lo que haya que decir ya la primera vez. */
+async function withKey(name, label, prepare, run, note) {
+  for (let wrong = note; ; wrong = 'Esa no es la clave de esta copia. Revisa mayúsculas, espacios y el idioma del teclado.') {
     const key = await askCopyKey(name, label, prepare, wrong);
     if (!key || await run(key) !== 'BAD_KEY') return;
   }
@@ -491,7 +481,7 @@ function renderCopy(quietly) {
 }
 const missingEnc = (s, path) => { const f = s.copy.files.get(path); return !!f && !s.copy.there.has(f.file); };
 
-const hasEnc = (s, f) => !s.loose || !!(s.copy.given && s.copy.given.has(f.enc)); // en el índice suelto, solo lo que se haya elegido
+const hasEnc = (s, f) => !s.loose || s.copy.has(f.enc); // si solo se lee, puede que no estén todos
 function fileButtons(f, name, s, see) {
   if (!hasEnc(s, f)) return el('button', { type: 'button', class: 'redondo', 'aria-label': 'Copiar el nombre que tiene ' + name + ' en la copia', title: 'Copiar su nombre en la copia', onclick: () => copy(baseName(f.enc)) }, icon('copiar'));
   return [see && previewKind(f.name, f.size) ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Ver ' + name, title: 'Ver sin guardar', onclick: see }, icon('ver')) : null,
@@ -507,59 +497,4 @@ function showVersions(path, s) {
 function printCopySheet(s) {
   S.result = { outputs: [{ id: s.copy.id, name: s.copy.dest.name }], folder: true, key: s.key, phrase: !!asWords(s.key), code: s.code, how: copyHow(s.copy), when: s.rekeyed ? Date.now() : s.copy.updated || Date.now() };
   try { printSheet(); } finally { S.result = null; }
-}
-
-/* ---------- El índice abierto suelto, sin la carpeta (en el móvil) ----------
- * Se ve la lista de todo. De los .enc que se elijan, además, las miniaturas y lo que llevan. No se leen hasta que hacen
- * falta: si están en la nube, el teléfono los descarga en ese momento. */
-async function showIndex(p, files) {
-  const copy = FolderCopy.parse(await (await entryBlob(S.session.motor, p.sid, 0)).text());
-  S.session.index = { copy, loose: true, files: [], motor: new Motor(true) };
-  renderIndex();
-  if (files && files.length) await giveFiles(files);
-}
-function closeIndex(s) { if (s.index) { dropThumbs(s.index); s.index.motor.close(); s.index.copy.wipe(); s.index = null; } }
-function renderIndex() {
-  const s = S.session.index;
-  const some = s.copy.given && s.copy.given.size;
-  s.explorer = explorer(s);
-  const main = el('div', { class: 'principal resultado' }, el('div', null, el('h2', { id: 't-resultado', tabindex: '-1', text: 'Copia de ' + s.copy.name }),
-    el('p', { class: 'entrada', text: plural(s.copy.files.size, 'fichero', 'ficheros') + (s.copy.updated ? '. Actualizada el ' + dateTime(s.copy.updated) + '.' : '.') + (some ? '' : ' Esto es solo el índice. Para ver lo que hay dentro, elige también los ficheros: puedes marcar varios a la vez.') })),
-  button(some ? 'Elegir más ficheros' : 'Elegir ficheros de la copia', () => $('#entrada-copia').click(), { class: some ? 'b' : 'b principal-b', icon: 'fichero' }), s.explorer.node, block(button('Cerrar y borrar de la pantalla', () => startOver(), null)));
-  $('#v-resultado').replaceChildren(main, receipt(s.copy.id, null, 'La matrícula de esta copia, en dibujo.', copyHow(s.copy)));
-  show('resultado');
-  focusTitle('t-resultado');
-}
-/* Los .enc elegidos. Se reconocen por el nombre; si no, porque se han renombrado o hay dos iguales, abriéndolos. */
-async function giveFiles(files) {
-  const s = S.session && S.session.index;
-  if (!s) return;
-  const c = s.copy;
-  c.given = c.given || new Map();
-  const all = [...[...c.files].map(([path, f]) => Object.assign({ path }, f)), ...c.old];
-  const named = new Map();
-  for (const f of all) named.set(baseName(f.file), named.has(baseName(f.file)) ? null : f);
-  const found = [];
-  let error = null;
-  let n = 0;
-  for (const file of files) {
-    if (file.name === INDEX) continue;
-    let f = named.get(file.name);
-    if (!f) try {
-      if (++n === 20) toast('Mirando qué es cada fichero…');
-      const p = await s.motor.call('open', { source: file, creds: { masters: c.masters } });
-      await s.motor.call('close', { sid: p.sid });
-      const [e] = p.entries;
-      f = all.find((x) => (x.inner || x.path) === e.name && x.size === e.size && x.mtime === e.mtime);
-      if (!f) throw new C.CipherError('NOT_THIS_COPY');
-    } catch (e) { if (e.code === 'ABORTED') return; error = e.code === 'BAD_KEY' ? new C.CipherError('NOT_THIS_COPY') : e; continue; }
-    c.given.set(f.file, file);
-    found.push(f);
-  }
-  if (!found.length) { if (error) toast(error.message); return; }
-  s.look = Object.assign({}, s.look, { have: c.given.size < all.length, folder: '', query: '', kind: '', date: '', view: '', places: new Map() });
-  renderIndex();
-  if (error) toast('Alguno no se ha podido usar. ' + error.message);
-  const i = found.length === 1 ? s.files.findIndex((f) => f.enc === found[0].file) : -1;
-  if (i >= 0 && previewKind(s.files[i].name, s.files[i].size)) preview(i, s);
 }

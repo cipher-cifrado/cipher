@@ -10,7 +10,7 @@ import os
 import threading
 import time
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +23,7 @@ h1{position:absolute;left:72px;top:276px;width:600px;font-size:62px;line-height:
 # Carpetas de mentira, en el almacenamiento privado del navegador (hace falta una dirección http)
 FOLDERS = """(() => {
   const at = async (path) => { let d = await navigator.storage.getDirectory(); for (const x of path.split('/')) d = await d.getDirectoryHandle(x, { create: true }); return d; };
-  window.showDirectoryPicker = (o) => at({ origen: 'Documentos', destino: 'Mi unidad' }[o.id]);
+  window.showDirectoryPicker = (o) => at({ origen: 'Documentos', destino: 'Mi unidad', copia: 'Mi unidad/Copia de Documentos' }[o.id]);
   window.put = async (path, size) => { const i = path.lastIndexOf('/'); const w = await (await (await at(path.slice(0, i))).getFileHandle(path.slice(i + 1), { create: true })).createWritable(); await w.write(typeof size === 'number' ? new Uint8Array(size) : size); await w.close(); };
 })()"""
 # Paisajes dibujados, para no usar fotos de nadie
@@ -45,6 +45,7 @@ PHOTOS = """async () => {
   }
   await put('Documentos/Contrato de alquiler.pdf', new Uint8Array(180000)); await put('Documentos/Seguro del coche.pdf', new Uint8Array(96000));
 }"""
+ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36"
 SEAL = "Uint8Array.from([18, 52, 86, 120, 9, 33, 71, 5, 200, 14, 90, 41, 77, 3, 160, 62])"  # siempre el mismo sello
 
 
@@ -57,6 +58,22 @@ def save(data, name, colors):
     path = os.path.join(ROOT, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     Image.open(io.BytesIO(data)).convert("RGB").quantize(colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(path, optimize=True)
+    print("%-32s %4.0f KB" % (name, os.path.getsize(path) / 1024))
+
+
+def side_by_side(shots, name):
+    """Varias pantallas de móvil, una al lado de otra, sobre fondo transparente."""
+    shots = [Image.open(io.BytesIO(s)).convert("RGB") for s in shots]
+    gap, r = 56, 34
+    out = Image.new("RGBA", (sum(s.width for s in shots) + gap * (len(shots) - 1), shots[0].height), (0, 0, 0, 0))
+    x = 0
+    for s in shots:
+        mask = Image.new("L", (s.width * 2, s.height * 2), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, s.width * 2 - 1, s.height * 2 - 1), r * 2, fill=255)
+        out.paste(s, (x, 0), mask.resize(s.size, Image.Resampling.LANCZOS))
+        x += s.width + gap
+    path = os.path.join(ROOT, name)
+    out.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(path, optimize=True)
     print("%-32s %4.0f KB" % (name, os.path.getsize(path) / 1024))
 
 
@@ -98,16 +115,16 @@ with sync_playwright() as p:
             page.evaluate("(a) => put('Documentos/' + a[0], a[1])", [name, size])
         page.evaluate("() => { const r = C.random; let first = true; C.random = (n) => { if (!first) return r(n); first = false; return %s; }; }" % SEAL)
         page.click("[data-vista=copias]")
-        page.click("text=Qué proteger")
-        page.click("text=Dónde dejarla")
+        page.click("#v-copias >> text=Qué proteger")
+        page.click("#v-copias >> text=Dónde dejarla")
         until(page, "() => !!(draft.source && draft.dest)")
         page.fill("#clave-copia", "cascada-molino-rosa-tigre-humo")
         page.fill("#clave-copia-2", "cascada-molino-rosa-tigre-humo")
-        page.click("text=Hacer la copia")
+        page.click("#v-copias >> text=Hacer la copia")
         until(page, "() => !!S.copy && !!S.copy.report && !S.task")
         page.evaluate("() => { S.copy.key = ''; }")
         page.evaluate("(a) => put('Documentos/' + a[0], a[1])", ["Contrato de alquiler.pdf", 184_000])
-        page.click("text=Actualizar la copia")
+        page.click("#v-copias >> text=Actualizar la copia")
         until(page, "() => !S.task && S.copy.report.kept === 1")
         page.click("#v-copias label:has-text('Cifrar automáticamente lo nuevo')")
         until(page, "() => document.querySelector('#vigila').textContent.includes('pendiente')")
@@ -123,12 +140,12 @@ with sync_playwright() as p:
         until(page, "() => document.querySelector('#autotest').textContent.startsWith('Comprobado')")
         page.evaluate(PHOTOS)
         page.click("[data-vista=copias]")
-        page.click("text=Qué proteger")
-        page.click("text=Dónde dejarla")
+        page.click("#v-copias >> text=Qué proteger")
+        page.click("#v-copias >> text=Dónde dejarla")
         until(page, "() => !!(draft.source && draft.dest)")
         page.fill("#clave-copia", "cascada-molino-rosa-tigre-humo")
         page.fill("#clave-copia-2", "cascada-molino-rosa-tigre-humo")
-        page.click("text=Hacer la copia")
+        page.click("#v-copias >> text=Hacer la copia")
         until(page, "() => !!S.copy && !S.task && !document.querySelector('#v-copias').hidden")
         page.click(".vistas button:has-text('Miniaturas')")
         page.click(".tipos button:has-text('Fotos')")
@@ -144,6 +161,35 @@ with sync_playwright() as p:
         time.sleep(0.4)
         save(page.screenshot(), "docs/capturas/galeria%s.png" % tail, 256)
         page.close()
+
+        # En el móvil: los pasos, lo que hay en una carpeta y una foto
+        ctx = b.new_context(viewport={"width": 390, "height": 780}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme=scheme, locale="es-ES", user_agent=ANDROID)
+        page = ctx.new_page()
+        page.add_init_script(FOLDERS)
+        page.goto("http://127.0.0.1:%d/cipher.html" % server.server_port)
+        until(page, "() => document.querySelector('#autotest').textContent.startsWith('Comprobado')")
+        page.evaluate(PHOTOS)
+        page.evaluate("async () => { await newCopy(await showDirectoryPicker({ id: 'origen' }), await showDirectoryPicker({ id: 'destino' }), 'cascada-molino-rosa-tigre-humo', false, true); closeCopy(); await forgetCopy((await rememberedCopies())[0].id); await renderCopies(); show('copias'); }")
+        time.sleep(0.4)
+        shots = [page.screenshot()]
+        page.click("#v-copias >> text=/^Elegir la carpeta$/")
+        until(page, "() => !!document.querySelector('#ventana[open] #pide-copia')")
+        page.fill("#pide-copia", "cascada-molino-rosa-tigre-humo")
+        page.keyboard.press("Enter")
+        until(page, "() => !!S.copy && !S.task && !document.querySelector('#v-copias').hidden")
+        page.click(".cuenta .vistas button >> nth=0")
+        page.click(".carpeta .abre >> nth=0")
+        until(page, "() => document.querySelectorAll('.hueco canvas').length >= 6 && !S.copy.thumbs.running")
+        page.evaluate("() => { document.activeElement.blur(); scrollTo(0, 0); }")
+        time.sleep(0.4)
+        shots.append(page.screenshot())
+        page.click(".explorador button.abre >> nth=2")
+        until(page, "() => { const i = document.querySelector('#visor img'); return i && i.complete && i.naturalWidth; }")
+        page.evaluate("() => document.activeElement.blur()")
+        time.sleep(0.4)
+        shots.append(page.screenshot())
+        side_by_side(shots, "docs/capturas/movil%s.png" % tail)
+        ctx.close()
     page = b.new_page(viewport={"width": 1200, "height": 630}, color_scheme="light")
     page.set_content(CARD.replace("%s", css))
     page.add_script_tag(content=code)

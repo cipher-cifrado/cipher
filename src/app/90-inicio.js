@@ -11,7 +11,7 @@ function note(text) {
   $('#nota').replaceChildren(text ? el('div', { class: 'aviso suave' }, el('p', { text })) : '');
 }
 function closeSession() {
-  if (S.session) { closeIndex(S.session); if (S.session.browser) dropThumbs(S.session.browser); S.session.motor.close(); S.session = null; }
+  if (S.session) { if (S.session.browser) dropThumbs(S.session.browser); S.session.motor.close(); S.session = null; }
   S.result = null;
   $('#v-resultado').replaceChildren();
   for (const d of $$('dialog[open]')) d.close();
@@ -99,7 +99,9 @@ $('#elegir-carpeta').onclick = () => $('#entrada-carpeta').click();
 pick($('#entrada-ficheros'), (f) => addFiles(f.map((file) => ({ file }))));
 pick($('#entrada-carpeta'), (f) => addFiles(f.map((file) => ({ file, path: file.webkitRelativePath }))));
 pick($('#entrada-llave'), (f) => setKeyfile(f[0]));
-pick($('#entrada-copia'), giveFiles);
+pick($('#entrada-copia'), (f) => receivePicked(f.map((file) => ({ file, path: file.name }))));
+pick($('#entrada-copia-carpeta'), (f) => receivePicked(f.map((file) => ({ file, path: file.webkitRelativePath || file.name }))));
+for (const i of $$('#entrada-copia, #entrada-copia-carpeta')) i.oncancel = () => { receiver = null; };
 pick($('#entrada-buzon'), (f) => { if (S.pickingBox) { S.pickingBox = false; askMailbox(f[0], f[0].name.replace(/^Buzón de |\.enc$/g, '')); } else { S.mailboxFile = f[0]; S.mailboxName = ''; render(); } });
 ui.vaciar.onclick = () => { S.items = []; S.given = []; ui.texto.value = ''; S.wrap = S.onlySealed = false; showError(null); render(); };
 ui.reparto.onchange = () => render();

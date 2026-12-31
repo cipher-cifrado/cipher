@@ -3,7 +3,7 @@ const S = {
   items: [],          // { id, path, file, info }: info es lo que dice la cabecera si ya está cifrado
   wrap: false,        // cifrar otra vez lo que ya está cifrado
   onlySealed: false,  // de una mezcla, abrir solo lo cifrado
-  given: [],          // con el índice de una copia, los .enc que se han elegido a la vez
+  given: [],          // con el índice de una copia, los .enc que se han elegido a la vez: [{ file, path }]
   phrase: null,       // frase creada por la aplicación: { text, bits }
   name: '',           // nombre que tenía, si se está modificando algo ya cifrado
   keyfile: null,      // { name, digest }
@@ -28,7 +28,20 @@ function mode() {
   return S.onlySealed || (!plainItems().length && !hasText()) ? 'abrir' : 'cifrar';
 }
 const separate = () => !ui.reparto.hidden && $('input[name=reparto]:checked').value === 'separado';
-const canPickFolder = 'webkitdirectory' in document.createElement('input') && !/Android|iPhone|iPad/.test(navigator.userAgent);
+
+/* En un móvil o una tableta. El iPad dice que es un Mac, pero se toca. */
+const agent = navigator.userAgent;
+const isApple = /iPhone|iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(agent);
+const isMobile = isApple || isAndroid;
+/* ¿Deja el navegador elegir una carpeta? En el ordenador, siempre. En el móvil, solo desde 2025: los de antes dicen que sí,
+ * pero abren la ventana de elegir ficheros. */
+const canPickFolder = 'webkitdirectory' in document.createElement('input') && (() => {
+  const from = (re, major, minor) => { const m = re.exec(agent); return !!m && (+m[1] > major || (+m[1] === major && +(m[2] || 0) >= minor)); };
+  if (isApple) return from(/Version\/(\d+)\.(\d+)/, 18, 4) || from(/ OS (\d+)_(\d+)/, 18, 4);
+  if (!isAndroid || window.showDirectoryPicker) return true;
+  return !/SamsungBrowser|; wv\)/.test(agent) && (from(/Chrome\/(\d+)/, 133, 0) || from(/Firefox\/(\d+)/, 142, 0));
+})();
 const isEmpty = () => !S.items.length && !hasText();
 
 /* ---------- Añadir cosas ---------- */
@@ -37,7 +50,7 @@ async function addFiles(list) { // [{ file, path }]
   if (!S.items.length && list.length > 1) { // la carpeta de una copia: con el índice basta para empezar, y los demás no se tocan aún
     const index = list.filter(({ file }) => file.name === INDEX);
     const rest = list.filter(({ file }) => file.name !== INDEX && !JUNK.test(file.name));
-    if (index.length === 1 && rest.every(({ file }) => /\.enc$/i.test(file.name))) { S.given = rest.map((x) => x.file); list = index; }
+    if (index.length === 1 && rest.every(({ file }) => /\.enc$/i.test(file.name))) { S.given = around(index[0], rest); list = index; }
   }
   const many = list.length > 400;
   if (list.length > 1) list.sort((a, b) => byName.compare(a.path || a.file.name, b.path || b.file.name));

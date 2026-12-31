@@ -13,7 +13,7 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 
 ## De qué no protege
 
-- **De una clave fácil.** Es lo que más importa, con diferencia. Con Argon2id, un millón de intentos por segundo exige una instalación enorme, pero «madrid2024» cae a la primera. Una frase de seis palabras elegidas por Cipher son 65,7 bits: a ese ritmo, casi un millón de años.
+- **De una clave fácil.** Es lo que más importa, con diferencia. Con Argon2id, un millón de intentos por segundo exige una instalación enorme, pero «verano2026» cae a la primera. Una frase de seis palabras elegidas por Cipher son 65,7 bits: a ese ritmo, casi un millón de años.
 - **De un equipo comprometido.** Un programa que lee el teclado o la pantalla lo ve todo antes de cifrarlo. Una extensión del navegador con permiso para leer páginas, también: para lo delicado, usa una ventana de incógnito, donde no suelen estar activas, o `cipher.py`.
 - **Del original.** Sigue en el disco, en la papelera o en la copia automática de la nube hasta que lo borres.
 - **De lo que queda a la vista:** que existe algo cifrado con Cipher, el nombre del `.enc` y su fecha.
@@ -47,7 +47,9 @@ Al cambiar la clave de una copia, los ficheros reciben una cerradura nueva, pero
 
 «Cifrar automáticamente lo nuevo» mantiene la copia abierta, y con ella lo que sale de la clave, en la memoria del navegador. Al rato de no tocar nada se oculta lo que hay en ella, y para volver a verlo se pide la clave.
 
-Las miniaturas y lo que se ve sin guardar se descifran en memoria. De cada fichero se comprueba antes que nadie lo ha tocado. Lo que miras se suelta al pasar a otro, y lo que guardas, al minuto. Se conservan solo las últimas 300 miniaturas, y se borran al cerrar la copia o al rato de no tocar nada. Cipher no escribe nada de esto en el disco, pero no controla lo que haga el navegador: con ficheros muy grandes puede usar su carpeta temporal, y el sistema puede pasar memoria al disco. Si te preocupa que alguien se lleve el ordenador, cifra también el disco (BitLocker, FileVault).
+Las miniaturas y lo que se ve sin guardar se descifran en memoria. De cada fichero se comprueba antes que nadie lo ha tocado. Lo que miras se suelta al pasar a otro, y lo que guardas, al minuto. Se conservan solo las últimas 300 miniaturas (100 en el móvil), y se borran al cerrar la copia o al rato de no tocar nada. Cipher no escribe nada de esto en el disco, pero no controla lo que haga el navegador: con ficheros muy grandes puede usar su carpeta temporal, y el sistema puede pasar memoria al disco. Si te preocupa que alguien se lleve el ordenador, cifra también el disco (BitLocker, FileVault).
+
+En el móvil, y en los navegadores que no dejan escribir bien en una carpeta, la copia solo se lee: Cipher pide permiso de lectura y nada más. Con «Guardar en este dispositivo», los `.enc` se quedan tal como están, cifrados, en el almacenamiento que el navegador reserva a esta web. Ninguna otra puede leerlo. Al lado va una ficha sin cifrar con el nombre de la copia, cuántos ficheros son, lo que ocupan y su fecha: quien use el móvil desbloqueado puede ver que existe, pero no lo que hay. Con el fichero descargado no se ofrece, porque ahí el almacenamiento es común a todas las páginas del disco.
 
 Una copia en la nube no sustituye a otra en casa: si pierdes la clave, o alguien vacía tu cuenta, te quedas sin ella.
 
@@ -55,7 +57,7 @@ Una copia en la nube no sustituye a otra en casa: si pierdes la clave, o alguien
 
 - **Solo ejecuta sus propios bloques**, identificados por su huella SHA-256. Un texto o un nombre de fichero con código dentro se enseña tal cual. Además usa Trusted Types, que cierra la puerta por la que se cuela la mayoría de estos ataques.
 - **Tiene prohibido conectarse a ningún sitio.** Lo dice su política de seguridad (CSP) y lo hace cumplir el navegador. Es una segunda barrera: una política así no impide que un código ajeno te lleve a otra página, y por eso la primera es que no pueda haberlo.
-- **No guarda nada tuyo.** En el navegador solo quedan los ajustes, el acceso a las carpetas de tus copias y, si lo pides, tus buzones, cifrados. Las claves, nunca.
+- **No guarda nada tuyo sin cifrar.** En el navegador solo quedan los ajustes, el acceso a las carpetas de tus copias y, si lo pides, tus buzones y las copias que guardes en el dispositivo, cifrados. Las claves, nunca.
 - **Se comprueba a sí misma** cada vez que se abre, con resultados calculados por la implementación en Python. Si algo no cuadra, no deja cifrar.
 - **Borra la pantalla** si pasan diez minutos sin tocar nada.
 - **Vacía el portapapeles** un minuto después de copiar una clave, si la página sigue delante. Los navegadores no dejan hacerlo desde el fondo, y Firefox y Safari, nunca; en esos casos, avisa.
@@ -68,7 +70,7 @@ Al usar la web confías en que GitHub sirva cada vez el mismo código. Con el fi
 
 A cambio, en un navegador todas las páginas abiertas desde el disco comparten el almacenamiento y los permisos. Si Cipher recordase ahí el acceso a tus carpetas, otra página guardada en tu ordenador, como el adjunto de un correo, podría leerlas mientras lo tienes abierto. Por eso el fichero descargado no recuerda las copias. (La versión 2.1.0 sí lo hacía. La 2.2.0 borra lo que hubiera guardado.)
 
-En la web, el almacenamiento y los permisos son comunes a todas las páginas de una misma dirección. Por eso Cipher tiene la suya, `cipher-cifrado.github.io`, y en ella no se publica nada más. (Hasta la 2.5.0 estaba en `rkarillo-tech.github.io`, con otras aplicaciones del mismo autor.)
+En la web, el almacenamiento y los permisos son comunes a todas las páginas de una misma dirección. Por eso Cipher tiene la suya, `cipher-cifrado.github.io`, y en ella no se publica nada más. (Hasta la 2.5.0 compartía dirección con otras páginas.)
 
 ## Comprobar que tu copia es buena
 

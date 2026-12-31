@@ -87,9 +87,9 @@ class App:
         return self.acaba()
 
     def acaba(self) -> str:
-        return self.espera("""() => { const v = document.querySelector('#v-resultado'), e = document.querySelector('#error');
+        return self.espera("""() => { const t = document.querySelector('#v-resultado:not([hidden]) h2, #v-copias:not([hidden]) h2'), e = document.querySelector('#error');
           if (document.querySelector('#v-proceso').hidden === false) return '';
-          return !v.hidden ? document.querySelector('#t-resultado').textContent : !e.hidden ? 'ERROR ' + e.textContent : ''; }""", segundos=120)
+          return t ? t.textContent : !e.hidden ? 'ERROR ' + e.textContent : ''; }""", segundos=120)
 
     def titulo(self, t):
         self.espera("(t) => { const h = document.querySelector('#t-resultado'); return h && h.textContent === t; }", t)
@@ -116,6 +116,17 @@ class App:
     def limpia(self):
         self.p.click("#borrar-todo")
         return self
+
+    def pide(self, clave):
+        """Escribe la clave en la ventana que la pide."""
+        self.espera("() => !!document.querySelector('#ventana[open] #pide-copia')")
+        self.p.fill("#pide-copia", clave)
+        self.p.keyboard.press("Enter")
+
+    def todos(self) -> dict:
+        """Lo que se lee de cada fichero de la copia abierta, como al mirarlo: {ruta: texto}. De los que no están, nada."""
+        return self.p.evaluate("""async () => { const s = S.copy, o = {}; for (const [n, f] of s.copy.files) if (hasEnc(s, { enc: f.file }))
+          o[n] = await (await reading(s, { name: n, enc: f.file, size: f.size, mtime: f.mtime, inner: f.inner }, (sid, i) => entryBlob(s.motor, sid, i))).text().catch((e) => 'ERROR ' + e.name); return o; }""")
 
     # Firefox comenta sus asuntos internos, y WebKit que un trabajador no puede leer ficheros en una página abierta
     # desde el disco: la aplicación lo prueba a propósito y, en ese caso, los lee desde la página.
@@ -746,18 +757,20 @@ def t_ajustes(c, d):
 
 
 def t_indice(c, d):
-    """El índice de una copia abierto suelto, como en el móvil"""
+    """El índice de una copia, suelto o con sus ficheros, desde «Cifrar o abrir»"""
     copia = os.path.join(MUESTRAS, "copia")
     a = App(c)
     ok("abre el índice", a.pon(ficheros=[os.path.join(copia, "indice.enc")], clave=CLAVE).dale() == "Copia de Cosas")
-    ok("con sus carpetas", "Viaje" in a.p.text_content("#v-resultado .carpeta") and not a.p.locator(".vistas").is_visible())
+    ok("en «Copias», con sus carpetas", "Viaje" in a.p.text_content("#v-copias .carpeta") and not a.p.locator(".vistas").is_visible())
+    ok("y sin nada que la cambie", not a.p.locator("#v-copias >> text=/Actualizar|Eliminar|Recuperar|Cambiar la clave/").count())
     a.p.fill("#busca", "faro")
-    lista = a.p.text_content("#v-resultado .lista")
+    lista = a.p.text_content("#v-copias .lista")
     enc = re.search(r"Faro ñ\.txt([0-9a-z]{16}\.enc)", lista)
     ok("dice cómo se llama cada fichero en la copia", enc, lista)
     a.p.set_input_files("#entrada-copia", os.path.join(copia, enc.group(1)))
     a.espera("() => (document.querySelector('#visor pre') || {}).textContent === 'un faro'")
     ok("y enseña el descargado sin pedir la clave", a.baja('#visor [aria-label="Guardar"]') == ("Faro ñ.txt", b"un faro"))
+    ok("no ofrece eliminarlo", not a.p.locator('#visor [aria-label="Eliminar"]').count())
     a.p.keyboard.press("Escape")
     ok("en la lista quedan los elegidos", a.p.locator(".explorador .lista li").count() == 1 and a.p.locator('[aria-label="Guardar Faro ñ.txt"]').count() == 1)
     a.p.click("text=Quitar los filtros")
@@ -765,6 +778,9 @@ def t_indice(c, d):
     a.p.set_input_files("#entrada-copia", os.path.join(MUESTRAS, "v2-vacio.enc"))
     a.espera("() => /no es de esta copia|no es correcta/.test(document.querySelector('#voz').textContent)")
     ok("uno ajeno se rechaza", True)
+    a.p.set_input_files("#entrada-copia", [os.path.join(copia, n) for n in os.listdir(copia)])
+    a.espera("() => S.copy.copy.given.size === 2")
+    ok("con todos, no hace falta distinguir los elegidos", "Los elegidos" not in a.p.text_content(".explorador") and a.todos() == {"Viaje/Faro ñ.txt": "un faro", "lista.txt": "pan y leche"}, a.todos())
     a.limpia()
     ok("también se abre suelto, sin el índice", a.pon(ficheros=[os.path.join(copia, enc.group(1))], clave=CLAVE).dale() == "Abierto")
     a.limpia()
@@ -776,9 +792,9 @@ def t_indice(c, d):
     ok("dice cómo se llaman las versiones anteriores", len(viejas) == 2 and all(os.path.exists(os.path.join(copia, n)) for n in viejas), a.p.text_content("#ventana"))
     a.p.keyboard.press("Escape")
     a.p.set_input_files("#entrada-copia", [os.path.join(copia, n) for n in os.listdir(copia) if n != "indice.enc"])
-    a.espera("() => S.session.index.copy.given && S.session.index.copy.given.size === 6")
-    abre = a.p.evaluate("""async () => { const s = S.session.index, c = s.copy, o = {}; for (const [n, f] of c.files) o[n] = await (await reading(s, { name: n, enc: f.file, size: f.size, mtime: f.mtime }, (sid, i) => entryBlob(s.motor, sid, i))).text(); return Object.keys(o).length + ' de ' + c.files.size; }""")
-    ok("y se abren todos, los que tienen la clave nueva y los que no", abre.split(" de ")[0] == abre.split(" de ")[1], abre)
+    a.espera("() => S.copy.copy.given && S.copy.copy.given.size === 6")
+    abre = a.todos()
+    ok("y se abren todos, los que tienen la clave nueva y los que no", len(abre) == 4 and not any(x.startswith("ERROR") for x in abre.values()), abre)
     a.limpia()
     # todo a la vez, como al marcarlo en la carpeta de Drive desde el móvil, y con uno renombrado y otro que no toca
     copia = os.path.join(d, "Copia de Casa")
@@ -789,12 +805,77 @@ def t_indice(c, d):
     a.pon(ficheros=[os.path.join(copia, x) for x in os.listdir(copia)], clave=CLAVE)
     ok("el índice y los demás a la vez: solo se enseña el índice", a.p.locator("#lista li").count() == 1 and "Y 7 ficheros de la copia" in a.p.text_content("#resumen"), a.p.text_content("#hoja"))
     a.dale()
-    a.espera("() => S.session.index.copy.given && S.session.index.copy.given.size === 6")
+    a.espera("() => S.copy.copy.given && S.copy.copy.given.size === 6")
     a.espera("() => document.querySelector('#voz').textContent.includes('no es de esta copia')")
     ok("reconoce el renombrado y avisa del que no es", True)
-    a.p.evaluate("() => { window.suelto = S.session.index; }")
+    ok("en «Cifrar o abrir» no queda nada", a.p.evaluate("() => !S.session && !S.items.length && !S.given.length && !ui.clave.value"))
+    a.p.evaluate("() => { window.suelto = S.copy; }")
     a.limpia()
-    ok("al borrar todo se olvida también", a.p.evaluate("() => suelto.motor.closed && suelto.copy.closed && !suelto.thumbs && !S.session"))
+    ok("al borrar todo se olvida también", a.p.evaluate("() => suelto.motor.closed && suelto.copy.closed && !suelto.thumbs && !S.copy"))
+    a.cierra()
+
+
+def t_leer(c, d):
+    """Una copia donde solo se puede leer: se elige su carpeta en la ventana del navegador"""
+    c.add_init_script("delete window.showDirectoryPicker")
+    a = App(c)
+    p = a.p
+    carpeta = lambda ruta: p.set_input_files("#entrada-copia-carpeta", ruta)
+    aviso = lambda: a.espera("() => document.querySelector('#ventana[open]') && document.querySelector('#ventana').textContent")
+    p.click("[data-vista=copias]")
+    a.espera("() => !!document.querySelector('#v-copias .pasos')")
+    ok("cuenta los pasos, y dónde se hacen", "Elegir la carpeta" in p.text_content("#v-copias") and "Chrome o Edge" in p.text_content("#v-copias"))
+    p.click("#v-copias >> text=Más ayuda para verla")
+    ok("y lleva a su ayuda", p.locator("#ayuda-movil").get_attribute("open") is not None and p.is_visible("#v-ayuda"))
+    p.click("[data-vista=copias]")
+
+    nube = os.path.join(d, "Nube")
+    for de, a_ in (("copia", "Copia de Cosas"), ("copia-movida", "Copia de Casa")):
+        shutil.copytree(os.path.join(MUESTRAS, de), os.path.join(nube, a_))
+    os.makedirs(os.path.join(nube, "Otra"))
+    with open(os.path.join(nube, "Otra", "nota.txt"), "w") as f:
+        f.write("nada que ver")
+    carpeta(os.path.join(nube, "Copia de Cosas"))
+    ok("dice de cuál es la clave que pide", "Copia de Cosas" in aviso())
+    a.pide("no es esta")
+    a.espera("() => /no es la clave/.test(document.querySelector('#ventana').textContent)")
+    ok("con una clave mala, vuelve a pedirla", True)
+    a.pide(CLAVE)
+    a.espera("() => !!S.copy && !S.task")
+    ok("se abre entera", a.todos() == {"Viaje/Faro ñ.txt": "un faro", "lista.txt": "pan y leche"}, a.todos())
+    ok("para mirar, sin nada que la cambie", not p.locator("#v-copias >> text=/Actualizar|Eliminar|Recuperar|Cambiar la clave/").count() and p.locator(".vistas").is_visible())
+    p.click(".carpeta .abre")
+    p.click('.explorador [aria-label="Ver Faro ñ.txt"]')
+    a.espera("() => (document.querySelector('#visor pre') || {}).textContent === 'un faro'")
+    ok("y se ve lo que hay dentro de sus carpetas", True)
+    p.keyboard.press("Escape")
+    p.click("#v-copias >> text=Cerrar la copia")
+    a.espera("() => !S.copy && !!document.querySelector('#v-copias .pasos')")
+
+    # con los nombres a la vista, en subcarpetas y con ficheros que se han movido
+    carpeta(nube)
+    ok("si en la carpeta hay varias copias, pregunta cuál", "Copia de Casa" in aviso() and "Copia de Cosas" in aviso())
+    p.click("#ventana button:has-text('Copia de Casa')")
+    a.pide(CLAVE)
+    a.espera("() => !!S.copy && !S.task")
+    todo = a.todos()
+    ok("encuentra cada fichero en su sitio", todo == {"lista.txt": "otra lista", "Casa/la compra.txt": "pan y leche", "Fotos/2026/Faro ñ.txt": "un faro"}, todo)
+    p.click("#v-copias >> text=Cerrar la copia")
+
+    # lo que no vale
+    carpeta(os.path.join(nube, "Otra"))
+    ok("en otra carpeta, dice que ahí no está", "no hay ninguna copia" in aviso())
+    p.click("#ventana button:has-text('Cancelar')")
+    os.remove(os.path.join(nube, "Copia de Cosas", "indice.enc"))
+    carpeta(os.path.join(nube, "Copia de Cosas"))
+    ok("y sin el índice, que es lo que falta", "indice.enc" in aviso())
+    p.click("#ventana button:has-text('Cancelar')")
+    sueltos = [os.path.join(nube, "Copia de Cosas", n) for n in os.listdir(os.path.join(nube, "Copia de Cosas"))]
+    p.set_input_files("#entrada-copia", sueltos)
+    ok("con ficheros sueltos y sin el índice, también", "Falta «indice.enc»" in aviso())
+    p.click("#ventana button:has-text('Abrir solo esos')")
+    a.espera("() => document.querySelectorAll('#lista li').length === 2")
+    ok("pero se pueden abrir sin él", a.pon(clave=CLAVE).dale() == "Abierto")
     a.cierra()
 
 
@@ -802,11 +883,12 @@ def t_indice(c, d):
 CARPETAS = """(() => {
   const raiz = () => navigator.storage.getDirectory();
   const carpeta = async (ruta) => { let d = await raiz(); for (const x of ruta.split('/')) d = await d.getDirectoryHandle(x, { create: true }); return d; };
-  window.elige = { origen: 'Cosas', destino: 'Nube', recuperar: 'Vuelta' };
+  window.elige = { origen: 'Cosas', destino: 'Nube', recuperar: 'Vuelta', copia: 'Nube/Copia de Cosas' };
   window.showDirectoryPicker = (o) => carpeta(elige[o.id]);
   window.pon = async (ruta, texto) => { const i = ruta.lastIndexOf('/'); const w = await (await (await carpeta(ruta.slice(0, i))).getFileHandle(ruta.slice(i + 1), { create: true })).createWritable(); await w.write(texto); await w.close(); };
   window.quita = async (ruta) => { const i = ruta.lastIndexOf('/'); await (await carpeta(ruta.slice(0, i))).removeEntry(ruta.slice(i + 1), { recursive: true }); };
   window.mueve = async (de, a) => { const i = de.lastIndexOf('/'), j = a.lastIndexOf('/'); await (await (await carpeta(de.slice(0, i))).getFileHandle(de.slice(i + 1))).move(await carpeta(a.slice(0, j)), a.slice(j + 1)); };
+  window.carpeta = carpeta;
   window.mira = async (ruta) => { const o = {}; const ve = async (d, p) => { for await (const h of d.values()) if (h.kind === 'file') { const f = await h.getFile(); o[p + h.name] = [f.size, f.lastModified, f.size < 5000 ? await f.text() : '']; } else await ve(h, p + h.name + '/'); }; await ve(await carpeta(ruta), ''); return o; };
 })()"""
 
@@ -814,10 +896,10 @@ CARPETAS = """(() => {
 class Copias(App):
     """La pantalla «Copias», con carpetas de mentira."""
 
-    def __init__(self, c):
+    def __init__(self, c, mas=""):
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Mudo, directory=RAIZ))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
-        c.add_init_script(CARPETAS)
+        c.add_init_script(CARPETAS + ";" + mas)
         super().__init__(c, "http://127.0.0.1:%d/cipher.html" % self.srv.server_port)
 
     def cierra(self, permitidas=()):
@@ -917,6 +999,62 @@ class Copias(App):
 
     def nube(self, carpeta="Nube/Copia de Cosas") -> dict:
         return self.haz("return await mira(a[0])", carpeta)
+
+
+# La nube, como la da el móvil: la lista de una carpeta sale a medias las primeras veces, y los ficheros solo se dejan leer seguidos
+NUBE = """(() => {
+  window.nube = { vueltas: 2, leidos: [] };
+  const vistas = new Map();
+  const seguido = (f) => ({ name: f.name, size: f.size, lastModified: f.lastModified, arrayBuffer: () => f.arrayBuffer(), stream: () => (nube.atasco ? new ReadableStream() : f.stream()), slice() { throw new DOMException('solo seguido', 'NotReadableError'); } });
+  const lejos = (h, ruta) => (h.kind === 'file' ? { kind: 'file', name: h.name, getFile: async () => { nube.leidos.push(h.name); if (nube.corte && h.name !== 'indice.enc') throw new DOMException('', 'NotReadableError'); return seguido(await h.getFile()); } } : { kind: 'directory', name: h.name,
+    async *values() {
+      const n = (vistas.get(ruta) || 0) + 1;
+      vistas.set(ruta, n);
+      let k = 0;
+      for await (const x of h.values()) if (n > nube.vueltas || (n > 1 && k++ % 2)) yield lejos(x, ruta + '/' + x.name);
+    } });
+  const de_verdad = window.showDirectoryPicker;
+  window.showDirectoryPicker = async (o) => { const h = await de_verdad(o); return nube.vueltas ? lejos(h, h.name) : h; };
+})()"""
+
+
+class Movil(Copias):
+    """Un móvil con Android: ahí las copias solo se leen."""
+
+    def __init__(self, c):
+        self.ctx = c.browser.new_context(locale="es-ES", viewport={"width": 390, "height": 844}, accept_downloads=True, has_touch=True,
+                                         user_agent="Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36")
+        super().__init__(self.ctx, NUBE)
+
+    def cierra(self, permitidas=()):
+        super().cierra(permitidas)
+        self.ctx.close()
+
+    def sincroniza(self, otro):
+        """La copia que ha hecho otro ordenador llega entera a la nube del móvil."""
+        with tempfile.TemporaryDirectory() as d:
+            otro.exporta(d)
+            if self.haz("return hasFolder(await carpeta('Nube'), 'Copia de Cosas')"):
+                self.haz("await quita('Nube/Copia de Cosas')")
+            for de, _, ficheros in os.walk(d):
+                for n in ficheros:
+                    with open(os.path.join(de, n), "rb") as f:
+                        self.haz("await pon('Nube/Copia de Cosas/' + a[0], new Uint8Array(a[1]))", os.path.relpath(os.path.join(de, n), d).replace(os.sep, "/"), list(f.read()))
+        self.haz("nube.leidos.length = 0")
+
+    def lista_copias(self) -> str:
+        self.p.click("[data-vista=copias]")
+        time.sleep(0.3)
+        return self.p.text_content("#v-copias .lista") if self.p.locator("#v-copias .lista").count() else ""
+
+    def recarga(self):
+        self.p.reload()
+        self.espera("() => document.querySelector('#autotest').textContent.startsWith('Comprobado')")
+
+    def lista(self):
+        """Espera a que haya una copia abierta y nada en marcha."""
+        time.sleep(0.2)
+        self.espera("() => !!S.copy && !S.task && !document.querySelector('#v-copias').hidden && !document.querySelector('dialog[open]')")
 
 
 def t_copias(c, d):
@@ -1133,6 +1271,207 @@ def t_explorar(c, d):
     a.limpia()
     ok("y al borrar todo no queda nada", p.evaluate("() => minis.closed && !minis.made.size && !document.querySelector('.hueco')"))
     a.cierra()
+
+
+def t_movil(c, d):
+    """Una copia en el móvil: su carpeta, aunque la nube tarde en darla, y guardada en el dispositivo (solo Chromium)"""
+    if c.browser.browser_type.name != "chromium":
+        return
+    pc = Copias(c)
+    pc.mete({"nota.txt": "hola", "lista.txt": "pan", "Viaje/playa.txt": "la playa", "Viaje/Sur/faro.txt": "un faro"})
+    pc.haz("const cv = new OffscreenCanvas(600, 400); cv.getContext('2d').fillRect(0, 0, 600, 400); await pon('Cosas/Viaje/foto.png', await cv.convertToBlob({ type: 'image/png' }))")
+    pc.crea()
+    todo = lambda **x: {**{"nota.txt": "hola", "lista.txt": "pan", "Viaje/playa.txt": "la playa", "Viaje/Sur/faro.txt": "un faro"}, **x}
+    textos = lambda: {k: v for k, v in a.todos().items() if not k.endswith(".png")}
+    a = Movil(c)
+    p = a.p
+    a.sincroniza(pc)
+    aviso = lambda: p.text_content("#ventana") if p.evaluate("() => document.querySelector('#ventana').open") else ""
+    a.lista_copias()
+    ok("explica los pasos del móvil y no ofrece hacer copias", "Usar esta carpeta" in p.text_content("#v-copias") and not p.locator("#clave-copia").count())
+    p.click("#v-copias >> text=/^Elegir la carpeta$/")
+    a.pide(CLAVE)
+    a.lista()
+    ok("abre la carpeta aunque la nube la dé a medias", textos() == todo(), textos())
+    ok("y sin nada que la cambie", not p.locator("#v-copias >> text=/Actualizar la copia|Eliminar|Recuperar|Cambiar la clave/").count())
+    p.click(".carpeta .abre")
+    a.espera("() => !!document.querySelector('.explorador .hueco canvas') || document.querySelector('.lista.mosaico') === null")
+    p.click(".cuenta .vistas button >> nth=0")
+    a.espera("() => !!document.querySelector('.explorador .hueco canvas')")
+    ok("con miniaturas, dentro de sus carpetas", "Sur" in p.text_content(".explorador .lista") and "foto.png" in p.text_content(".explorador .lista"))
+    p.click(".carpeta .abre")
+    p.click('.explorador [aria-label^="Ver faro"]')
+    a.espera("() => !!document.querySelector('#visor pre')")
+    sitios = []
+    for _ in range(4):  # en el ordenador, la tecla Escape es lo que en Android el botón de atrás
+        p.keyboard.press("Escape")
+        time.sleep(0.2)
+        sitios.append(p.evaluate("() => (S.copy ? S.copy.look.folder : 'cerrada') + (document.querySelector('#visor').open ? ' viendo' : '')"))
+    ok("el botón de atrás cierra lo que se ve, sube de carpeta y, al final, cierra la copia", sitios == ["Viaje/Sur/", "Viaje/", "", "cerrada"], sitios)
+    p.click("#v-copias >> text=/^Elegir la carpeta$/")
+    a.pide(CLAVE)
+    a.lista()
+
+    # guardarla en el dispositivo
+    p.click("#v-copias >> text=Guardar en este dispositivo")
+    ok("antes de guardarla dice cuánto es", "5 ficheros" in a.ventana(), aviso())
+    a.haz("nube.atasco = true")
+    p.click("#ventana button:has-text('Guardarla')")
+    a.espera("() => document.querySelector('#fase').textContent === 'Guardando en este dispositivo'")
+    time.sleep(0.3)
+    p.click("#cancelar")
+    a.lista()
+    ok("si la nube se atasca, se puede cancelar y seguir después", "Se quedó a medias" in p.text_content("#v-copias"))
+    a.haz("nube.atasco = false; const f = S.copy.copy.files.get('nota.txt'); await pon('copias/' + C.hex(S.copy.copy.id) + '/' + f.file, '')")  # como si se hubiera cerrado a mitad de uno
+    p.click("#v-copias >> text=Seguir guardando")
+    a.lista()
+    ok("y al seguir se guardan todos bien", textos() == todo() and a.haz("return S.copy.copy.kept.size") == 5, textos())
+    dentro = lambda: a.haz("const o = []; for await (const d of (await carpeta('copias')).values()) o.push(Object.keys(await mira('copias/' + d.name)).sort()); return o")
+    ok("guarda los .enc tal cual, el índice y una ficha", len(dentro()) == 1 and [n for n in dentro()[0] if n not in ("ficha.json",)] == sorted(pc.nube()), dentro())
+    ficha = json.loads(a.haz("for await (const d of (await carpeta('copias')).values()) return (await fileAt(d, 'ficha.json')).text()"))
+    ok("en la ficha no hay nombres de ficheros ni claves", sorted(ficha) == ["count", "name", "size", "updated", "when"] and ficha["count"] == 5, ficha)
+    a.recarga()
+    a.haz("await quita('Nube/Copia de Cosas'); nube.leidos.length = 0")
+    ok("queda en la lista", "En este dispositivo" in a.lista_copias(), a.lista_copias())
+    p.click('#v-copias .lista >> text="Abrir"')
+    a.pide("no es esta")
+    a.espera("() => /no es la clave/.test(document.querySelector('#ventana').textContent)")
+    a.pide(CLAVE)
+    a.lista()
+    ok("se abre solo con la clave, sin la carpeta", textos() == todo() and a.haz("return nube.leidos.length") == 0, textos())
+
+    # ponerla al día con lo que haya cambiado en el ordenador
+    pc.mete({"nota.txt": "hola otra vez", "nueva.txt": "nueva"})
+    pc.saca("lista.txt")
+    pc.actualiza()
+    pc.p.click("#v-copias >> text=Quitarlo también de la copia")
+    pc.p.click("#ventana button:has-text('Borrarlo')")
+    pc.espera("() => document.querySelector('#voz').textContent === 'Hecho.'")
+    a.sincroniza(pc)
+    a.haz("nube.corte = true")
+    p.click("#v-copias >> text=Poner al día")
+    a.ventana()
+    p.click("#ventana button:has-text('Elegir la carpeta')")
+    a.espera("() => /comprueba que tienes conexión/.test(document.querySelector('#voz').textContent) && !S.task")
+    ok("si no hay conexión, lo guardado se queda como estaba", len(dentro()[0]) == 5 + 2 and json.loads(a.haz("for await (const d of (await carpeta('copias')).values()) return (await fileAt(d, 'ficha.json')).text()"))["count"] == 5, dentro())
+    a.haz("nube.corte = false; nube.leidos.length = 0")
+    p.click("#v-copias >> text=Cerrar la copia")
+    a.lista_copias()
+    p.click('#v-copias .lista >> text="Abrir"')
+    a.pide(CLAVE)
+    a.lista()
+    ok("y se sigue abriendo", textos() == todo(), textos())
+    p.click("#v-copias >> text=Poner al día")
+    a.ventana()
+    p.click("#ventana button:has-text('Elegir la carpeta')")
+    a.espera("() => document.querySelector('#voz').textContent === 'Guardada en este dispositivo.' && !!S.copy && !S.task && !!S.copy.copy.kept")
+    nuevo = todo(**{"nota.txt": "hola otra vez", "nueva.txt": "nueva"})
+    del nuevo["lista.txt"]
+    ok("al ponerla al día no pide otra vez la clave", textos() == nuevo, textos())
+    ok("y trae solo lo que ha cambiado", len(set(a.haz("return nube.leidos"))) == 3, a.haz("return nube.leidos"))
+    ok("lo que ya no está en la copia se quita también de aquí", len(dentro()[0]) == 5 + 2, dentro())
+
+    # con otra clave
+    pc.p.click("#v-copias >> text=Cambiar la clave")
+    pc.p.fill("#nueva", CLAVE + "2")
+    pc.p.fill("#nueva-2", CLAVE + "2")
+    pc.p.click("#ventana button:has-text('Cambiar la clave')")
+    pc.hecho()
+    a.sincroniza(pc)
+    p.click("#v-copias >> text=Poner al día")
+    a.ventana()
+    p.click("#ventana button:has-text('Elegir la carpeta')")
+    a.espera("() => !!document.querySelector('#ventana[open] #pide-copia')")
+    ok("si han cambiado la clave, lo dice", "clave de antes" in aviso(), aviso())
+    a.pide(CLAVE + "2")
+    a.espera("() => !!S.copy && !S.task && !!S.copy.copy.kept")
+    a.recarga()
+    a.lista_copias()
+    p.click('#v-copias .lista >> text="Abrir"')
+    a.pide(CLAVE + "2")
+    a.lista()
+    ok("y lo guardado se abre con la nueva", textos() == nuevo, textos())
+    p.click("#v-copias >> text=Quitar de este dispositivo")
+    ok("antes de quitarla, pregunta", "sigue donde estaba" in a.ventana())
+    p.click("#ventana button:has-text('Quitarla')")
+    a.espera("() => !S.copy && !!document.querySelector('#v-copias .pasos')")
+    ok("y no deja nada", dentro() == [] and "En este dispositivo" not in a.lista_copias(), dentro())
+
+    # la carpeta, recordada
+    a.haz("nube.vueltas = 0")
+    p.click("#v-copias >> text=/^Elegir la carpeta$/")
+    a.pide(CLAVE + "2")
+    a.lista()
+    a.recarga()
+    ok("recuerda la carpeta", "En «Copia de Cosas»" in a.lista_copias(), a.lista_copias())
+    p.click('#v-copias .lista >> text="Abrir"')
+    a.pide(CLAVE + "2")
+    a.lista()
+    ok("y la abre sin elegirla otra vez", textos() == nuevo, textos())
+    a.haz("await quita('Nube/Copia de Cosas/' + S.copy.copy.files.get('nueva.txt').file)")
+    p.click("#v-copias >> text=Cerrar la copia")
+    a.lista_copias()
+    p.click('#v-copias .lista >> text="Abrir"')
+    a.pide(CLAVE + "2")
+    a.lista()
+    p.click('.explorador [aria-label="Ver nueva.txt"]')
+    a.espera("() => /no haya terminado de subirse/.test(document.querySelector('#visor').textContent)")
+    ok("si falta un fichero, dice por qué puede ser", True)
+    p.keyboard.press("Escape")
+    p.click("#v-copias >> text=Cerrar la copia")
+    a.lista_copias()
+    p.click('#v-copias [aria-label="Quitar la copia de Cosas"]')
+    a.espera("() => !document.querySelector('#v-copias .lista')")
+    ok("se puede olvidar", True)
+
+    # marcando los ficheros, por si la nube no deja elegir la carpeta
+    fuera = os.path.join(d, "Copia de Cosas")
+    pc.exporta(fuera)
+    todos_ = [os.path.join(fuera, n) for n in os.listdir(fuera)]
+    p.click("summary:has-text('No sale tu nube')")
+    with p.expect_file_chooser() as elige:
+        p.click("#v-copias >> text=/^Elegir los ficheros$/")
+    elige.value.set_files(todos_)
+    a.pide(CLAVE + "2")
+    a.lista()
+    ok("también marcando todos los ficheros", textos() == nuevo, textos())
+    a.cierra()
+    pc.cierra()
+
+    # con los nombres a la vista, lo que cambia ocupa el sitio de lo de antes
+    pc = Copias(c)
+    pc.mete({"nota.txt": "hola", "Viaje/playa.txt": "la playa"})
+    pc.crea(a_la_vista=True)
+    a = Movil(c)
+    p = a.p
+    a.sincroniza(pc)
+    a.lista_copias()
+    p.click("#v-copias >> text=/^Elegir la carpeta$/")
+    a.pide(CLAVE)
+    a.lista()
+    p.click("#v-copias >> text=Guardar en este dispositivo")
+    a.ventana()
+    p.click("#ventana button:has-text('Guardarla')")
+    a.espera("() => !!S.copy && !S.task && !!S.copy.copy.kept")
+    pc.mete({"nota.txt": "hola otra vez"})
+    pc.actualiza()
+    a.sincroniza(pc)
+    a.haz("nube.corte = true")
+    pon_al_dia = lambda: (p.click("#v-copias >> text=Poner al día"), a.ventana(), p.click("#ventana button:has-text('Elegir la carpeta')"))
+    pon_al_dia()
+    a.espera("() => /comprueba que tienes conexión/.test(document.querySelector('#voz').textContent) && !S.task")
+    p.click("#v-copias >> text=Cerrar la copia")
+    ok("con los nombres a la vista, sin conexión tampoco se estropea", "como estaba el" in a.lista_copias(), a.lista_copias())
+    p.click('#v-copias .lista >> text="Abrir"')
+    a.pide(CLAVE)
+    a.lista()
+    ok("y se abre lo que había", a.todos() == {"nota.txt": "hola", "Viaje/playa.txt": "la playa"}, a.todos())
+    a.haz("nube.corte = false")
+    pon_al_dia()
+    a.espera("() => document.querySelector('#voz').textContent === 'Guardada en este dispositivo.' && !!S.copy && !S.task && !!S.copy.copy.kept")
+    ok("y luego se pone al día", a.todos() == {"nota.txt": "hola otra vez", "Viaje/playa.txt": "la playa"}, a.todos())
+    a.cierra()
+    pc.cierra()
 
 
 def t_copias_movidos(c, d):
