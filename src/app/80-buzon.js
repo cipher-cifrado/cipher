@@ -84,7 +84,7 @@ function renderBoxes() {
       el('div', { class: 'mensaje', tabindex: '0', text: link }), el('div', { class: 'fila' }, button('Copiar enlace', () => copy(link), { class: 'b principal-b', icon: 'enlace' }), button('Copiar con instrucciones', () => copy(mail), { icon: 'copiar' }), ...shareButton(() => ({ text: mail }), { text: mail }))),
     block(el('label', { class: 'palanca' }, remember, el('span', { class: 'riel' }), el('b', { text: 'Recordarlo en este navegador' })), el('p', { class: 'ayuda', text: 'Se guarda cifrado. Seguirá pidiendo su clave cada vez.' }),
       el('div', { class: 'fila' }, button('Cerrar este buzón', () => { C.wipe(b.seed); S.mailbox = null; S.mailboxFile = null; S.mailboxName = ''; renderBoxes(); render(); }))));
-    $('#v-buzon').replaceChildren(main, receipt(b.id, null, 'El sello de tu buzón.', boxNumber(b.id)));
+    $('#v-buzon').replaceChildren(main, receipt(b.id, null, 'El sello de tu buzón.', null, boxNumber(b.id)));
     return;
   }
 

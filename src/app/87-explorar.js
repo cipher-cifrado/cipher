@@ -143,7 +143,7 @@ function explorer(s) {
   function read() {
     versions = new Map();
     for (const f of c.old) versions.set(f.path, (versions.get(f.path) || 0) + 1);
-    all = (s.entries ? s.entries.map((f) => Object.assign({}, f, { group: groupOf(f.name) })) : [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, group: groupOf(name) }))).sort((a, b) => byName.compare(a.name, b.name));
+    all = (s.entries ? s.entries.map((f) => Object.assign({}, f, { group: groupOf(f.name) })) : [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, inner: f.inner, group: groupOf(name) }))).sort((a, b) => byName.compare(a.name, b.name));
     all.forEach((f, i) => { const d = new Date(f.mtime); Object.assign(f, { n: i, year: d.getFullYear(), month: d.getMonth() }); });
     if (look.picked) for (const p of look.picked) if (!c.files.has(p)) look.picked.delete(p);
     const ready = all.filter((f) => hasEnc(s, f));

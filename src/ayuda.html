@@ -32,16 +32,26 @@
       <li><strong>Tu carpeta no cambia.</strong> Sigue donde estaba, sin cifrar. Lo cifrado está en la otra, la que se llama «Copia de…».</li>
       <li><strong>Se pone al día</strong> cuando pulsas «Actualizar». Si activas «Cifrar automáticamente lo nuevo», también sola, mientras la tengas abierta en Cipher.</li>
       <li><strong>No se pierde nada sin preguntar.</strong> Lo que borras de tu carpeta sigue en la copia. Y si un fichero cambia, o metes otro con el mismo nombre, se guarda también el de antes: está en el reloj, al lado de su nombre.</li>
+      <li><strong>Sigue a tus ficheros.</strong> Si mueves uno o le cambias el nombre, en la copia también cambia, sin volver a cifrarlo.</li>
       <li><strong>Puedes tener varias,</strong> cada una con su clave o todas con la misma, y cambiar la clave cuando quieras. Para que dos se cifren solas a la vez, abre cada una en una pestaña.</li>
       <li><strong>Puedes mover las carpetas</strong> o cambiarles el nombre. Después, dile a Cipher dónde están con «Abrir una copia» o con «Cambiar».</li>
       <li><strong>No copia</strong> los accesos directos, porque el navegador no deja leerlos, ni las descargas a medias.</li>
     </ul>
     <p>Dentro de la copia no cambies nada a mano. Y antes de borrar un original, pulsa «Comprobar que todo se abre».</p>
   </details>
+  <details><summary>¿Cómo recupero algo de una copia?</summary>
+    <p>Abre la copia. Lo que hayas borrado de tu carpeta sale aparte, debajo de la lista, con su botón «Recuperar». Con la propia lista puedes recuperar también una carpeta, varios ficheros a la vez o todo.</p>
+    <ul>
+      <li><strong>En su sitio:</strong> vuelve a donde estaba en tu carpeta. Lo que ya esté ahí no se toca.</li>
+      <li><strong>En otra carpeta:</strong> va a una nueva dentro de la que elijas.</li>
+    </ul>
+    <p>Sale sin cifrar y con la fecha de hoy, porque el navegador no deja poner la original. Para conservar las fechas, usa <code>cipher.py</code>.</p>
+  </details>
   <details><summary>¿Cómo veo lo que hay en una copia?</summary>
     <p>Ábrela en «Copias» y baja hasta «Lo que hay en la copia». Puedes entrar en las carpetas, ver las fotos en miniatura o buscar por nombre, tipo y fecha.</p>
     <ul>
       <li><strong>Al tocar una foto, un vídeo, un PDF o un texto</strong> se abre ahí mismo. Cipher no lo guarda en el disco.</li>
+      <li><strong>Las fotos se amplían</strong> con la rueda, con doble clic o con dos dedos. Con las flechas, o con el dedo de lado, pasas a la siguiente.</li>
       <li><strong>Se busca en la carpeta en la que estés</strong> y en las que tenga dentro. Para buscar en todo, sal al principio.</li>
       <li><strong>La fecha</strong> es la del fichero: la última vez que cambió. En una foto que has descargado o editado puede no ser la del día en que la hiciste.</li>
       <li><strong>Sin miniatura</strong> se quedan los ficheros de más de 40 MB y los que el navegador no entiende, como las fotos HEIC del iPhone, Word o Excel. Esos hay que guardarlos y abrirlos con su programa.</li>
@@ -87,7 +97,7 @@
       <li>Del nombre del fichero <code>.enc</code> y su fecha, que siguen a la vista. El tamaño se ve solo de forma aproximada.</li>
     </ul>
   </details>
-  <details><summary>¿Cómo funciona por dentro?</summary>
+  <details id="por-dentro"><summary>¿Cómo funciona por dentro?</summary>
     <p>Cada fichero se cifra con una clave interna al azar de 256 bits. Lo que tú escribes no cifra el contenido: abre la cerradura que guarda esa clave interna. Por eso puede haber varias cerraduras (tu clave, el código de recuperación, un buzón) y cambiar una sin tocar el resto.</p>
     <table>
       <tr><th scope="row">Contenido</th><td>AES-256-GCM en bloques de 1 MiB, numerados y autenticados. En el nivel máximo, además, ChaCha20-Poly1305 por encima, con otra clave.</td></tr>

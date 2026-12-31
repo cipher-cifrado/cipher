@@ -140,7 +140,8 @@ async function encryptNow() {
     }
     S.result = {
       kind: 'cifrado', outputs, code, key, phrase: !!S.phrase && S.phrase.text === key, message: !items.length, files: items.length,
-      keyfile: S.to ? null : S.keyfile, to: S.to, onDisk: !!handle, lowered, max: level.suite === 2, when: Date.now(),
+      keyfile: S.to ? null : S.keyfile, to: S.to, onDisk: !!handle, lowered, when: Date.now(),
+      how: { double: level.suite === 2, kdf: locks[0].kdf, mailbox: !!S.to },
     };
     S.nextId = C.random(16);
     endTask();

@@ -19,6 +19,8 @@ Lo más habitual:
   python cipher.py mailbox-new Ana                     crea un buzón para que otros te cifren cosas
 
 La clave se pide por teclado. En scripts: variable CIPHER_PASSWORD o --password-file FICHERO.
+
+Licencia MIT, © 2026 Rafael Karino Arillo. https://github.com/rkarillo-tech/cipher
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)
@@ -958,8 +960,13 @@ class Opener:
     """Pide las claves una sola vez aunque se abran muchos ficheros."""
 
     def __init__(self, args) -> None:
-        self.args, self.pw, self.box, self.masters = args, None, None, {}
+        self.args, self.pw, self.box, self.masters, self.moved = args, None, None, {}, {}
         self.keyfile = keyfile_digest(getattr(args, "keyfile", None))
+
+    def name(self, path: str, e: Entry) -> str:
+        """Cómo se llama lo que hay en un .enc: lo que lleva escrito o, si después cambió de sitio, lo que diga el índice."""
+        now, was = self.moved.get(os.path.normpath(path), ("", None))
+        return now if was == (e.name, e.size, e.mtime) else e.name
 
     def __call__(self, f: BinaryIO, legacy_text: bool = False) -> Container:
         h = parse_header(f.read(65600))
@@ -994,7 +1001,8 @@ def sealed_in(paths: list[str], opener: Opener) -> list[str]:
 
 def learn(index: str, opener: Opener) -> None:
     """El índice de una copia guarda lo que sale de la clave: con eso se abren los demás sin repetir el cálculo, también
-    si se ha escrito el código de recuperación o si se cortó un cambio de clave."""
+    si se ha escrito el código de recuperación o si se cortó un cambio de clave. Y dice dónde están ahora los ficheros
+    que han cambiado de sitio o de nombre después de cifrarlos, porque su .enc lleva dentro la ruta que tenían."""
     try:
         with open(index, "rb") as f:
             c = opener(f)
@@ -1002,6 +1010,9 @@ def learn(index: str, opener: Opener) -> None:
         for lk in data["locks"] + (data.get("before") or []):
             k = lk["kdf"]
             opener.masters[(Kdf(k["id"], k["p1"], k["p2"], k["p3"], bytes.fromhex(k["salt"])), 3)] = bytes.fromhex(lk["master"])
+        for path, enc, size, mtime, *more in data["files"] + (data.get("old") or []):
+            if len(more) == 2:
+                opener.moved[os.path.normpath(os.path.join(os.path.dirname(index), enc))] = path, (more[1], size, mtime)
     except (CipherError, ValueError, KeyError, TypeError) as e:
         if getattr(e, "code", "") not in ("", "DAMAGED", "TRUNCATED", "HEADER", "NOT_CIPHER"):
             raise
@@ -1018,7 +1029,7 @@ def older(paths: list[str], opener: Opener, batch: Batch) -> set[str]:
                 c = opener(f)
             if len(c.entries) != 1 or c.entries[0].kind:
                 return
-            name, this = c.entries[0].name, (c.created, path)
+            name, this = opener.name(path, c.entries[0]), (c.created, path)
             if name in latest:
                 old.add(min(this, latest[name])[1])
             latest[name] = max(this, latest.get(name, this))
@@ -1066,7 +1077,7 @@ def cmd_decrypt(a) -> None:
                     if e.kind not in ("", "note"):
                         sys.stderr.write(f"{path} es la llave de un buzón: se usa con --mailbox, no hace falta sacarla.\n")
                         continue
-                    name = safe_path(e.name or re.sub(r"(\.txt)?\.enc$", "", os.path.basename(path), flags=re.I) + ".txt")
+                    name = safe_path(opener.name(path, e) or re.sub(r"(\.txt)?\.enc$", "", os.path.basename(path), flags=re.I) + ".txt")
                     target = a.output if single and len(c.entries) == 1 else os.path.join(folder, name)
                     if path in old:
                         target = free_name(os.path.join(folder, "Versiones anteriores", dated(name, e.mtime)))
@@ -1120,7 +1131,7 @@ def cmd_list(a) -> None:
             when = time.strftime(", cifrado el %d/%m/%Y a las %H:%M", time.localtime(c.created / 1000)) if c.created else ""
             print(f"{path}: sello {c.h.seal}{when}{', versión anterior' if path in old else ''}")
             for e in c.entries:
-                print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', e.name) or {'backup': '(índice de una copia)', 'mailbox': '(llave de un buzón)'}.get(e.kind, '(texto)')}")
+                print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', opener.name(path, e)) or {'backup': '(índice de una copia)', 'mailbox': '(llave de un buzón)'}.get(e.kind, '(texto)')}")
         if path not in bad:
             batch.run(path, work)
     batch.end()
@@ -1254,6 +1265,14 @@ ESPANOL = {
 }
 
 
+def cmd_licenses(_a) -> None:
+    if hasattr(sys, "_MEIPASS"):  # el ejecutable de Windows lleva dentro Python y alguna cosa más (tools/ejecutable.py)
+        with open(os.path.join(sys._MEIPASS, "licencias.txt"), encoding="utf-8") as f:
+            print(f.read())
+    else:
+        print((__doc__ or "").strip().splitlines()[-1] + "\nUsa cryptography, que se instala aparte: licencia Apache 2.0 o BSD. https://github.com/pyca/cryptography")
+
+
 def is_sealed(path: str) -> bool:
     if not os.path.isfile(path):
         return False
@@ -1334,6 +1353,7 @@ def run(argv: list[str]) -> int:
     p.add_argument("--to", action="append", metavar="ENLACE", help="cifrar para un buzón")
     writing(p)
     reading(order("text-decrypt", "abrir-texto", cmd_text_decrypt, "Abrir un mensaje pegado en la entrada estándar.", paths=False))
+    order("licenses", "licencias", cmd_licenses, "Enseñar las licencias, también las de lo que lleva dentro.", paths=False)
     p = order("mailbox-new", "crear-buzon", cmd_mailbox_new, "Crear un buzón para que otras personas te cifren cosas.", paths=False)
     p.add_argument("name", metavar="nombre", help="el nombre que verán los demás")
     p.add_argument("-o", "--output")

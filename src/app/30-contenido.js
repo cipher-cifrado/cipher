@@ -177,6 +177,8 @@ function render() {
   $('#hara-falta').replaceChildren(...(opening
     ? neededToOpen({ key: sealed.some((i) => i.info.password), keyfile: sealed.some((i) => i.info.keyfile), mailbox: boxOnly && 'quien lo recibe', recovery: sealed.some((i) => i.info.recovery) })
     : neededToOpen({ items: hasText() && !S.items.length ? 'El mensaje cifrado' : separate() ? 'Los ficheros .enc' : 'El fichero .enc', key: !S.to, keyfile: S.keyfile && S.keyfile.name, mailbox: S.to && S.to.name, recovery: ui.recuperacion.checked })));
+  $('#t-tipo').textContent = opening ? 'Con qué está cifrado' : 'Con qué se cifra';
+  $('#tipo').replaceChildren(specs(opening ? howOf(first) : { double: ui.maximo.checked, kdf: S.to ? null : C.LEVELS[ui.maximo.checked ? 'maximo' : 'alto'].kdf, mailbox: !!S.to }));
   renderAction();
 }
 

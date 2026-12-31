@@ -139,6 +139,16 @@ def main() -> int:
         o = Orden("rekey", os.path.join(c, "indice.enc"), clave=CLAVE_COPIA, CIPHER_NEW_PASSWORD="nueva")
         ok("rekey no estropea una copia", o.codigo == 1 and "Copias" in o.queja, o.queja)
 
+        # otra en la que han cambiado de sitio ficheros ya cifrados: lo dice el índice, y dentro llevan la ruta de antes
+        c = os.path.join(MUESTRAS, "copia-movida")
+        o = Orden("decrypt", c, "-o", en("movida"), clave=CLAVE_COPIA)
+        sale = {os.path.relpath(os.path.join(x, n), en("movida")).replace(os.sep, "/"): lee(os.path.join(x, n)) for x, _, l in os.walk(en("movida")) for n in l}
+        antes = [sale.pop(n) for n in list(sale) if n.startswith("Versiones anteriores/Casa/la compra (")]
+        ok("lo que ha cambiado de sitio sale donde está ahora", o.bien and sale == {"Casa/la compra.txt": b"pan y leche", "Fotos/2026/Faro ñ.txt": b"un faro", "lista.txt": b"otra lista"} and antes == [b"pan"], (o.queja, sale, antes))
+        ok("y list lo dice", "Fotos/2026/Faro ñ.txt" in Orden("list", c, clave=CLAVE_COPIA).sale)
+        o = Orden("list", os.path.join(c, "Fotos", "2026", "Faro ñ.txt.enc"), clave=CLAVE_COPIA)
+        ok("suelto, sin el índice, con el nombre que lleva dentro", "Viaje/Faro ñ.txt" in o.sale, o.sale + o.queja)
+
         # varios, y uno está mal: los demás tienen que salir
         for n in ("a", "b", "c"):
             pon(en("tres", n + ".txt"), n.encode() * 50)
@@ -180,6 +190,8 @@ def main() -> int:
         ok("un fichero que no es de Cipher", o.codigo == 1 and "Cipher" in o.queja and "Traceback" not in o.queja, o.queja)
         o = Orden("decrypt", en("no-existe.enc"))
         ok("un fichero que no existe", o.codigo == 1 and "Traceback" not in o.queja, o.queja)
+        dice = Orden("licenses").sale
+        ok("enseña las licencias, y el ejecutable, también las de lo que lleva dentro", "MIT" in dice and "© 2026" in dice.replace("(c)", "©") and "cryptography" in dice and (len(sys.argv) < 2 or all(x in dice for x in ("PYTHON SOFTWARE FOUNDATION LICENSE", "OpenSSL", "Apache License", "PyInstaller"))), dice[:300])
         ok("sin argumentos enseña la ayuda", Orden().sale.startswith("uso: "))
     print("\n" + ("Todo correcto." if not fallos else "FALLOS: " + "; ".join(fallos)))
     return 1 if fallos else 0

@@ -1,5 +1,39 @@
 # Cambios
 
+## 2.5.0
+
+Las copias siguen a tus ficheros cuando los mueves, y lo que borras puede volver a su sitio. El visor amplía las fotos, y se ve con qué está cifrada cada cosa. Las copias que ya tengas valen tal como están.
+
+### En las copias
+
+- **Si mueves un fichero o le cambias el nombre, la copia lo sigue.** Hasta ahora lo cifraba otra vez y se quedaba con los dos. Ahora comprueba que es el mismo, byte a byte, y solo cambia dónde está.
+- **Recuperar en su sitio.** Lo que hayas borrado de tu carpeta puede volver a donde estaba. Lo que ya esté ahí no se toca. También puedes dejarlo en otra carpeta, como antes.
+- **Eliminar es más seguro en Windows.** Si cambiabas solo las mayúsculas de un nombre y después eliminabas de la copia el antiguo, se borraba también el fichero bueno de tu carpeta.
+- **Con la copia abierta en dos pestañas,** si cambiabas la clave en una y eliminabas algo en la otra, el índice volvía a la clave antigua. Ahora lo detecta y no toca nada.
+
+### En el visor
+
+- **Ampliar.** Con la rueda, con doble clic, con el botón o con las teclas + y −. En el móvil, con dos dedos o con dos toques.
+- **Pasar con el dedo** de una foto a otra. En el móvil, el visor ocupa toda la pantalla y tiene los botones abajo.
+- **Al eliminar una foto sigue abierto** en la siguiente.
+
+### Lo demás
+
+- **Con qué está cifrado.** Se ve al cifrar, al abrir y en las copias: AES-256-GCM, Argon2id y, en su caso, los demás. En lo ya cifrado es lo que lleva escrito cada fichero. También sale en la hoja de recuperación.
+- **Lo que guardas se suelta de la memoria al minuto.** Antes se quedaba en ella, sin cifrar, hasta cerrar la página o pulsar «Borrar todo», aunque cerrases la copia. Con lo que veías sin guardar pasaba lo mismo.
+- `cipher-windows.exe` lleva dentro las licencias de Python y de lo demás que usa: `cipher-windows.exe licenses`.
+
+### Lo que conviene saber
+
+- Si tienes `cipher.html` o `cipher.py` guardados en algún sitio, actualízalos: los anteriores no entienden una copia con ficheros movidos.
+- El `.enc` de un fichero movido lleva dentro el nombre que tenía al cifrarlo. El de ahora está en `indice.enc`. Si lo abres suelto, o si se pierde el índice, saldrá con el de antes.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.4.0
 
 Eliminar ficheros desde Cipher y ver las fotos de una copia en el móvil. Las copias que ya tengas valen tal como están.

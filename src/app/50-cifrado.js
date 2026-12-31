@@ -10,9 +10,22 @@ function secretBox(text, label) { // un secreto tapado, con botones para verlo y
   return { box, buttons: [see, button('Copiar ' + label, () => copy(text, true), { class: 'b chico', icon: 'copiar' })] };
 }
 const block = (...kids) => el('div', { class: 'bloque' }, kids);
-function receipt(id, needs, note, number) { // la columna del sello
+
+/* Con qué está cifrado algo, con los nombres de verdad. how: { double, kdf, mailbox }, lo mismo que dice su cabecera. */
+const howOf = (info) => ({ double: info.double, kdf: info.kdfs[info.kdfs.length - 1], mailbox: info.mailbox });
+function specRows({ double, kdf, mailbox }) {
+  const rows = [['Contenido', 'AES-256-GCM' + (double ? ' y, encima, ChaCha20-Poly1305' : '')]];
+  if (kdf) rows.push(['Clave', kdf.id === 2 ? 'Argon2id, ' + nf(kdf.p1 / 1024, 0) + ' MiB y ' + plural(kdf.p2, 'pasada', 'pasadas') : 'PBKDF2, ' + nf(kdf.p1, 0) + ' pasadas']);
+  if (mailbox) rows.push(['Buzón', 'X25519 y ML-KEM-768']);
+  return rows;
+}
+const specs = (how) => el('dl', { class: 'tipo' }, specRows(how).map(([name, value]) => el('div', null, el('dt', { text: name }), el('dd', { text: value }))));
+function openHelp(id) { show('ayuda'); const d = document.getElementById(id); d.open = true; d.scrollIntoView(); }
+const howBlock = (title, how) => [el('h3', { class: 't-tipo', text: title }), specs(how), button('Cómo funciona por dentro', () => openHelp('por-dentro'), { class: 'b texto' })];
+
+function receipt(id, needs, note, how, number) { // la columna del sello
   return el('aside', { class: 'comprobante' }, Seal.of(id), el('h3', { class: 'numero', text: number || 'Sello ' + sealNumber(id) }), el('p', { class: 'ayuda', text: note }),
-    needs && needs.length ? el('h3', { class: 'solo-ancho', text: 'Para abrirlo hará falta' }) : null, needs && needs.length ? el('ul', { class: 'falta solo-ancho' }, needs) : null);
+    needs && needs.length ? [el('h3', { class: 'solo-ancho', text: 'Para abrirlo hará falta' }), el('ul', { class: 'falta solo-ancho' }, needs)] : null, how ? howBlock('Con qué está cifrado', how) : null);
 }
 
 function renderSealed() {
@@ -51,7 +64,7 @@ function renderSealed() {
     button('Cifrar otra cosa', async () => { if (await canLeave()) startOver(); })));
 
   const needs = neededToOpen({ items: r.message ? 'El mensaje cifrado' : one ? 'El fichero .enc' : 'Los ficheros .enc', key: !r.to, keyfile: r.keyfile && r.keyfile.name, mailbox: r.to && r.to.name, recovery: !!r.code });
-  $('#v-resultado').replaceChildren(main, receipt(r.outputs[0].id, needs, one ? 'Es su matrícula, en dibujo. Al abrirlo saldrá la misma. No hay que guardarla.' : 'La matrícula del primero, en dibujo. Cada fichero tiene la suya.'));
+  $('#v-resultado').replaceChildren(main, receipt(r.outputs[0].id, needs, one ? 'Es su matrícula, en dibujo. Al abrirlo saldrá la misma. No hay que guardarla.' : 'La matrícula del primero, en dibujo. Cada fichero tiene la suya.', r.how));
   show('resultado');
   focusTitle('t-resultado');
 }

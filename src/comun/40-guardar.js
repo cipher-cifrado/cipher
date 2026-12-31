@@ -22,10 +22,12 @@ const BIG = 4e8; // a partir de aquí se pide el destino antes de empezar, si el
 const urls = new Set();
 function blobURL(blob) { const u = URL.createObjectURL(blob); urls.add(u); return u; }
 function saveBlob(blob, name) {
-  const a = el('a', { href: blobURL(blob), download: safePart(name), class: 'fuera' });
+  const url = blobURL(blob);
+  const a = el('a', { href: url, download: safePart(name), class: 'fuera' });
   document.body.append(a);
   a.click();
   a.remove();
+  setTimeout(() => { URL.revokeObjectURL(url); urls.delete(url); }, 60000); // la descarga ya ha empezado: que lo guardado no se quede en la memoria
 }
 
 /* ZIP sin comprimir: basta para llevarse varios ficheros de una vez, y cualquier sistema lo abre. */
