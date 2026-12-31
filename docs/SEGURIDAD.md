@@ -37,7 +37,7 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 
 **El sello no es un secreto ni una firma.** Sale de un identificador público. Sirve para no confundirse de fichero. Que nadie lo ha tocado lo garantiza el cifrado, no el dibujo. En los buzones sí es la forma de comprobar que el enlace es auténtico: compara sus 16 cifras con su dueño por otro camino, por ejemplo por teléfono.
 
-**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original. El de escritura lo pide si eliminas un fichero que sigue en ella, y solo para borrarlo.
+**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original. El de escritura lo pide si eliminas un fichero que sigue en ella, para borrarlo, o si quieres que uno que falta vuelva a su sitio. Nunca cambia ni sustituye los que ya hay.
 
 Si un virus estropea tus originales, la siguiente actualización no se lleva por delante la copia: los de antes siguen en ella hasta que pidas borrarlos. Si el virus llega también a la carpeta de la copia, solo te queda lo que guarde la nube en su papelera o en su historial.
 
@@ -47,7 +47,7 @@ Al cambiar la clave de una copia, los ficheros reciben una cerradura nueva, pero
 
 «Cifrar automáticamente lo nuevo» mantiene la copia abierta, y con ella lo que sale de la clave, en la memoria del navegador. Al rato de no tocar nada se oculta lo que hay en ella, y para volver a verlo se pide la clave.
 
-Las miniaturas y lo que se ve sin guardar se descifran en memoria. De cada fichero se comprueba antes que nadie lo ha tocado. Se guardan solo las últimas 300 miniaturas, y se borran al cerrar la copia o al rato de no tocar nada. Cipher no escribe nada de esto en el disco, pero no controla lo que haga el navegador: con ficheros muy grandes puede usar su carpeta temporal, y el sistema puede pasar memoria al disco. Si te preocupa que alguien se lleve el ordenador, cifra también el disco (BitLocker, FileVault).
+Las miniaturas y lo que se ve sin guardar se descifran en memoria. De cada fichero se comprueba antes que nadie lo ha tocado. Lo que miras se suelta al pasar a otro, y lo que guardas, al minuto. Se conservan solo las últimas 300 miniaturas, y se borran al cerrar la copia o al rato de no tocar nada. Cipher no escribe nada de esto en el disco, pero no controla lo que haga el navegador: con ficheros muy grandes puede usar su carpeta temporal, y el sistema puede pasar memoria al disco. Si te preocupa que alguien se lleve el ordenador, cifra también el disco (BitLocker, FileVault).
 
 Una copia en la nube no sustituye a otra en casa: si pierdes la clave, o alguien vacía tu cuenta, te quedas sin ella.
 
@@ -68,7 +68,7 @@ Al usar la web confías en que GitHub sirva cada vez el mismo código. Con el fi
 
 A cambio, en un navegador todas las páginas abiertas desde el disco comparten el almacenamiento y los permisos. Si Cipher recordase ahí el acceso a tus carpetas, otra página guardada en tu ordenador, como el adjunto de un correo, podría leerlas mientras lo tienes abierto. Por eso el fichero descargado no recuerda las copias. (La versión 2.1.0 sí lo hacía. La 2.2.0 borra lo que hubiera guardado.)
 
-En la web, el almacenamiento es común a las páginas de `rkarillo-tech.github.io`, todas del mismo autor.
+En la web, el almacenamiento y los permisos son comunes a todas las páginas de `rkarillo-tech.github.io`. Son del mismo autor, pero un fallo grave en otra de ellas podría alcanzar a Cipher mientras tenga permiso para usar tus carpetas.
 
 ## Comprobar que tu copia es buena
 

@@ -49,9 +49,10 @@ function printSheet() {
   for (const l of sealLayers(r.outputs[0].id, 1200, NATURAL)) x.drawImage(l, 0, 0);
   const field = $('#nombre-salida');
   const names = r.folder ? 'Carpeta «' + r.outputs[0].name + '»' : r.message ? 'Mensaje cifrado' : r.outputs.length === 1 ? (field ? safePart(field.value) : r.outputs[0].name) + '.enc' : r.outputs.length + ' ficheros .enc';
+  const [[, content], [, lock]] = specRows(r.how);
   const data = (title, value, note) => el('section', null, el('h2', { text: title }), el('p', { class: 'dato', text: value }), note ? el('p', { text: note }) : null);
   $('#hoja-impresa').replaceChildren(
-    el('header', null, el('div', null, el('h1', { text: 'Hoja de recuperación' }), el('p', { text: names }), el('p', { text: 'Cifrado el ' + dateTime(r.when) }), el('p', { text: 'Sello ' + r.outputs.map((o) => sealNumber(o.id)).slice(0, 6).join(', ') + (r.outputs.length > 6 ? '…' : '') })),
+    el('header', null, el('div', null, el('h1', { text: 'Hoja de recuperación' }), el('p', { text: names }), el('p', { text: 'Cifrado el ' + dateTime(r.when) }), el('p', { text: 'Sello ' + r.outputs.map((o) => sealNumber(o.id)).slice(0, 6).join(', ') + (r.outputs.length > 6 ? '…' : '') }), el('p', { text: 'Cifrado con ' + content + '. La clave se protege con ' + lock + '.' })),
       el('img', { src: cv.toDataURL('image/png'), alt: '' })),
     data('Clave', r.key, r.phrase ? 'En minúsculas, sin tildes y con los guiones.' : 'Cuentan las mayúsculas, los guiones y los espacios.'),
     ...(r.code ? [data('Código de recuperación', r.code, 'Sirve en lugar de la clave' + (r.keyfile ? ' y sin necesidad del fichero llave.' : '.'))] : []),

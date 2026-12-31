@@ -57,7 +57,7 @@ async function checkSource(s) {
       w.writing = true;
       await bringUpToDate(s, task);
       const bad = s.report.failed.map((f) => f.path).join('|');
-      paint = !!s.report.done || bad !== w.bad;
+      paint = !!(s.report.done || s.report.moved) || bad !== w.bad;
       w.bad = bad;
       if (s.report.done) w.last = Date.now();
     } else if (s.gone) { // ¿se ha borrado algo de la carpeta, o ha vuelto?
@@ -67,7 +67,7 @@ async function checkSource(s) {
     w.seen = seen;
   } catch (e) {
     if (e.code === 'BUSY') w.again = true;
-    else if (e.code !== 'ABORTED') { stopWatch(s, e.name === 'NotFoundError' ? 'No encuentro la carpeta. Puede que se haya movido o que falte conectar el disco.' : explain(e)); paint = true; }
+    else if (e.code !== 'ABORTED') { stopWatch(s, e.name === 'NotFoundError' ? NO_FOLDER : explain(e)); paint = true; }
   } finally {
     w.writing = false;
     w.task = null;

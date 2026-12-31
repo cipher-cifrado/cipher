@@ -102,7 +102,7 @@ function renderOpened() {
   main.append(block(el('div', { class: 'fila' }, actions, button('Cerrar y borrar de la pantalla', () => startOver(), null))));
 
   const first = s.packages[0];
-  $('#v-resultado').replaceChildren(main, receipt(first.id, null, s.packages.length > 1 ? 'La matrícula del primero de los ' + s.packages.length + '.' : 'La matrícula de este cifrado, la misma que salió al cifrarlo.'));
+  $('#v-resultado').replaceChildren(main, receipt(first.id, null, s.packages.length > 1 ? 'La matrícula del primero de los ' + s.packages.length + '.' : 'La matrícula de este cifrado, la misma que salió al cifrarlo.', howOf(first.item.info)));
   show('resultado');
   focusTitle('t-resultado');
 }
@@ -150,7 +150,7 @@ async function during(title, size, work, done, s = S.session) {
 /* Lee un fichero de lo que está abierto. En una copia cada uno está en su .enc: se abre, se lee y se cierra. */
 async function reading(s, f, work) {
   if (!s.copy) return work(f.sid, f.index);
-  const p = await s.copy.open(s.motor, f.name, { file: f.enc, size: f.size, mtime: f.mtime });
+  const p = await s.copy.open(s.motor, f.name, { file: f.enc, size: f.size, mtime: f.mtime, inner: f.inner });
   try { return await work(p.sid, 0); } finally { if (!s.motor.closed) await s.motor.call('close', { sid: p.sid }); }
 }
 async function saveOne(f, s = S.session) {
@@ -191,39 +191,6 @@ async function verifyAll() {
   if (ok) renderOpened();
 }
 
-/* ---------- Ver sin guardar ---------- */
-async function preview(index, s = S.session, files = s.files) {
-  const f = files[index];
-  const d = $('#visor');
-  const pv = previewKind(f.name, f.size);
-  const seen = files.map((x, i) => (previewKind(x.name, x.size) ? i : -1)).filter((i) => i >= 0);
-  const at = seen.indexOf(index);
-  const go = (n) => preview(seen[(at + n + seen.length) % seen.length], s, files);
-  const area = el('div', { class: 'lienzo' }, el('p', { class: 'ayuda', text: 'Descifrando…' }));
-  const focused = d.open && document.activeElement.getAttribute('aria-label');
-  const arrow = (name, label, n) => (seen.length > 1 ? el('button', { type: 'button', class: 'redondo', 'aria-label': label, onclick: () => go(n) }, icon(name)) : null);
-  d.replaceChildren(el('div', null, el('header', null, el('h2', { id: 't-visor', text: baseName(f.name) }), arrow('atras', 'Anterior', -1), arrow('sigue', 'Siguiente', 1),
-    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar', onclick: () => saveOne(f, s) }, icon('guardar')),
-    s === S.copy && !f.as ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Eliminar', title: 'Eliminar', onclick: () => { d.close(); removeFiles(s, [f.name]); } }, icon('papelera')) : null, el('button', { type: 'button', class: 'redondo', 'aria-label': 'Cerrar', autofocus: true, onclick: () => d.close() }, icon('quitar'))), area));
-  d.onkeydown = (e) => { if (seen.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.tagName !== 'VIDEO') go(e.key === 'ArrowRight' ? 1 : -1); };
-  if (!d.open) d.showModal(); else ($(`[aria-label="${focused}"]`, d) || $('[aria-label=Cerrar]', d)).focus();
-  let url = '';
-  d.onclose = () => { if (url) URL.revokeObjectURL(url); d.replaceChildren(); };
-  try {
-    const blob = await reading(s, f, (sid, index) => entryBlob(s.motor, sid, index, pv.type));
-    if (!area.isConnected) return;
-    if (pv.kind === 'texto') {
-      const text = new TextDecoder().decode(await blob.slice(0, 2e6).arrayBuffer());
-      area.replaceChildren(el('pre', { tabindex: '0', text: text + (blob.size > 2e6 ? '\n\n[Sigue. Guárdalo para verlo entero.]' : '') }));
-      return;
-    }
-    url = URL.createObjectURL(blob);
-    const node = pv.kind === 'imagen' ? el('img', { src: url, alt: baseName(f.name) }) : pv.kind === 'pdf' ? el('iframe', { src: url, title: baseName(f.name) }) : el(pv.kind, { src: url, controls: true });
-    node.onerror = () => area.replaceChildren(el('p', { text: 'Este navegador no sabe enseñar este tipo de fichero. Guárdalo y ábrelo con su programa.' }));
-    area.replaceChildren(node);
-  } catch (e) { area.replaceChildren(el('p', { text: explain(e) })); }
-}
-
 /* ---------- Cambiar la clave ---------- */
 async function changeKey(p) {
   const fields = keyFields('nueva', 'Clave nueva');
@@ -247,7 +214,7 @@ async function changeKey(p) {
     await probe.call('close', { sid: o.sid });
     probe.close();
     const onlyText = !p.entries.some((e) => e.kind === '');
-    S.result = { kind: 'cifrado', outputs: [{ id: p.id, blob, name: baseName(p.item.path).replace(/\.enc$/i, '') }], code, key: fields.key, phrase: false, message: onlyText && p.item.message, files: 0, keyfile, to: null, when: Date.now(), rekeyed: true };
+    S.result = { kind: 'cifrado', outputs: [{ id: p.id, blob, name: baseName(p.item.path).replace(/\.enc$/i, '') }], code, key: fields.key, phrase: false, message: onlyText && p.item.message, files: 0, keyfile, to: null, when: Date.now(), rekeyed: true, how: { double: p.double, kdf: locks[0].kdf } };
     endTask();
     renderSealed();
     $('#t-resultado').textContent = 'Clave cambiada';

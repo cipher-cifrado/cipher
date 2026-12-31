@@ -179,7 +179,7 @@ for (const r of $$('input[name=tema]')) r.onchange = () => setTheme(r.value, $('
 $('#cerrar-ajustes').onclick = () => $('#ajustes').close();
 $('#espera').onchange = (e) => { prefs.lock = +e.target.value; savePrefs(); };
 $('#portapapeles').onchange = (e) => { prefs.clip = e.target.checked; savePrefs(); };
-for (const b of $$('[data-ayuda]')) b.onclick = () => { show('ayuda'); const d = document.getElementById(b.dataset.ayuda); d.open = true; d.scrollIntoView(); };
+for (const b of $$('[data-ayuda]')) b.onclick = () => openHelp(b.dataset.ayuda);
 
 /* ---------- Arranque ---------- */
 async function selfTest() {

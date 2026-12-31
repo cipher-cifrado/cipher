@@ -16,4 +16,4 @@
 
 Cambios respecto a los originales: las bibliotecas van empaquetadas y minimizadas (`tools/vendor`); de la lista de palabras se han quitado las que llevan «ñ» y algunas desagradables, y no lleva tildes; los diccionarios están recortados; la letra se ha reducido a los caracteres que se usan (`tools/gen_fuentes.py`).
 
-`cipher.py` usa [cryptography](https://github.com/pyca/cryptography) (Apache 2.0 o BSD), que se instala aparte. El ejecutable para Windows la lleva dentro, junto con Python (licencia PSF), y está hecho con [PyInstaller](https://pyinstaller.org).
+`cipher.py` usa [cryptography](https://github.com/pyca/cryptography) (Apache 2.0 o BSD), que se instala aparte. El ejecutable para Windows la lleva dentro, junto con Python (licencia PSF), y está hecho con [PyInstaller](https://pyinstaller.org). Todas esas licencias van en él: `cipher-windows.exe licenses`.

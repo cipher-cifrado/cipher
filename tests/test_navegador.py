@@ -107,6 +107,12 @@ class App:
     def nota(self) -> str:
         return self.p.text_content("#v-resultado .nota")
 
+    def imprime(self) -> str:
+        """Lo que saldría en la hoja de recuperación."""
+        self.p.evaluate("() => { window.impresa = ''; window.print = () => { impresa = document.querySelector('#hoja-impresa').textContent; }; }")
+        self.p.click("text=Imprimir hoja de recuperación")
+        return self.espera("() => impresa")
+
     def limpia(self):
         self.p.click("#borrar-todo")
         return self
@@ -352,10 +358,18 @@ def t_proteccion(c, d):
     a.p.check("#maximo", force=True)
     a.p.set_input_files("#entrada-llave", llave)
     a.espera("() => document.querySelector('#nota-llave').textContent.includes('huella')")
+    ok("dice con qué lo va a cifrar", a.p.text_content("#tipo") == "ContenidoAES-256-GCM y, encima, ChaCha20-Poly1305ClaveArgon2id, 512 MiB y 4 pasadas", a.p.text_content("#tipo"))
     ok("dice todo lo que hará falta", a.p.text_content("#hara-falta") == "El mensaje cifradoLa clave y el fichero llave «llave.jpg»O, en su lugar, el código de recuperación", a.p.text_content("#hara-falta"))
     ok("cifra", a.dale() == "Cifrado y comprobado")
+    ok("y con qué lo ha cifrado", "ChaCha20-Poly1305" in a.p.text_content("#v-resultado .tipo") and "512 MiB" in a.p.text_content("#v-resultado .tipo"), a.p.text_content("#v-resultado .tipo"))
+    a.p.click("#v-resultado >> text=Cómo funciona por dentro")
+    ok("desde ahí se llega a la explicación", a.p.is_visible("#por-dentro table"))
+    a.p.click("[data-vista=inicio]")
+    ok("y se vuelve al resultado", a.p.is_visible("#v-resultado .mensaje"))
     m = a.mensaje()
     codigo = a.p.text_content(".codigo >> nth=1")
+    hoja = a.imprime()
+    ok("la hoja de recuperación lo lleva todo", all(x in hoja for x in (CLAVE, codigo, "llave.jpg", "AES-256-GCM y, encima, ChaCha20-Poly1305", "Argon2id, 512 MiB")), hoja)
     ok("el código tiene cinco grupos", re.fullmatch(r"([0-9A-Z]{5}-){4}[0-9A-Z]{5}", codigo), codigo)
     r = terminal("text-decrypt", "--keyfile", llave, entrada=m.encode())
     ok("cipher.py lo abre con clave y llave", r.stdout.decode().strip() == "Muy protegido", r.stderr.decode()[-200:])
@@ -428,7 +442,9 @@ def t_antiguos(c, d):
         if "llave" in m:
             a.p.set_input_files("#entrada-llave", os.path.join(MUESTRAS, m["llave"]))
             a.espera("() => document.querySelector('#pide-llave').textContent.includes('Fichero llave:')")
+        antes = a.p.text_content("#tipo")
         r = a.pon(clave=info["clave"]).dale()
+        ok(nombre + " dice con qué se cifró", antes == a.p.text_content("#v-resultado .tipo") and "AES-256-GCM" in antes and ("PBKDF2" if "compatible" in nombre else "Argon2id") in antes, antes)
         if "texto" in m:
             ok(nombre, r == "Abierto" and a.nota() == m["texto"], r)
         else:
@@ -636,6 +652,14 @@ def t_borrar(c, d):
     a.limpia()
     ok("después no queda rastro", not a.p.evaluate(rastro, CLAVE) and not a.p.evaluate(rastro, "Secreto-que"))
     ok("ni en el almacenamiento", CLAVE not in a.p.evaluate("() => JSON.stringify(localStorage)"))
+    a.p.evaluate("() => { const o = window.setTimeout; window.esperas = []; window.setTimeout = (f, ms) => (ms === 60000 ? esperas.push(f) : o(f, ms)); }")
+    a.pon("otro", clave=CLAVE).dale()
+    a.baja("text=Guardar como fichero")
+    dentro = "async (u) => fetch(u).then((r) => r.text(), () => '')"
+    u = a.p.evaluate("() => [...urls].pop()")
+    ok("lo guardado se puede terminar de descargar", a.p.evaluate("() => urls.size") == 1)
+    a.p.evaluate("() => esperas.pop()()")
+    ok("y al minuto se suelta de la memoria", a.p.evaluate("() => urls.size") == 0 and a.p.evaluate("(u) => new Promise((r) => { const i = document.createElement('iframe'); i.onload = () => r(!i.contentDocument || !i.contentDocument.body.textContent); i.src = u; document.body.append(i); setTimeout(() => r(true), 700); })", u))
     a.p.close()
     p = c.new_page()
     p.clock.install()
@@ -782,6 +806,7 @@ CARPETAS = """(() => {
   window.showDirectoryPicker = (o) => carpeta(elige[o.id]);
   window.pon = async (ruta, texto) => { const i = ruta.lastIndexOf('/'); const w = await (await (await carpeta(ruta.slice(0, i))).getFileHandle(ruta.slice(i + 1), { create: true })).createWritable(); await w.write(texto); await w.close(); };
   window.quita = async (ruta) => { const i = ruta.lastIndexOf('/'); await (await carpeta(ruta.slice(0, i))).removeEntry(ruta.slice(i + 1), { recursive: true }); };
+  window.mueve = async (de, a) => { const i = de.lastIndexOf('/'), j = a.lastIndexOf('/'); await (await (await carpeta(de.slice(0, i))).getFileHandle(de.slice(i + 1))).move(await carpeta(a.slice(0, j)), a.slice(j + 1)); };
   window.mira = async (ruta) => { const o = {}; const ve = async (d, p) => { for await (const h of d.values()) if (h.kind === 'file') { const f = await h.getFile(); o[p + h.name] = [f.size, f.lastModified, f.size < 5000 ? await f.text() : '']; } else await ve(h, p + h.name + '/'); }; await ve(await carpeta(ruta), ''); return o; };
 })()"""
 
@@ -811,6 +836,34 @@ class Copias(App):
         for n in nombres:
             self.haz("await quita(a[0])", f"{carpeta}/{n}")
 
+    def mueve(self, *pares):
+        for de, a in pares:
+            self.haz("await mueve(a[0], a[1])", f"Cosas/{de}", f"Cosas/{a}")
+
+    def ventana(self) -> str:
+        self.espera("() => document.querySelector('#ventana').open")
+        return self.p.text_content("#ventana")
+
+    def recupera(self, texto="Recuperarlo todo", donde="En otra carpeta") -> str:
+        """Pulsa un botón de recuperar y contesta dónde. Devuelve lo que preguntaba."""
+        self.p.click(f"#v-copias >> text={texto}")
+        dice = self.ventana()
+        self.p.click(f"#ventana button:has-text('{donde}')")
+        time.sleep(0.15)
+        return dice
+
+    def indice(self) -> dict:
+        """Lo que lleva escrito el índice de la copia abierta."""
+        return self.haz("const c = S.copy.copy, m = new Motor(true), p = await m.call('open', { source: await fileAt(c.dest, INDEX), creds: { masters: c.masters } }); const t = await (await entryBlob(m, p.sid, 0)).text(); m.close(); return JSON.parse(t);")
+
+    def exporta(self, carpeta):
+        """Deja en el disco los .enc de la copia, para abrirlos con cipher.py."""
+        for n in self.nube():
+            b = self.haz("return [...new Uint8Array(await (await fileAt(S.copy.copy.dest, a[0])).arrayBuffer())]", n)
+            os.makedirs(os.path.dirname(os.path.join(carpeta, n)), exist_ok=True)
+            with open(os.path.join(carpeta, n), "wb") as f:
+                f.write(bytes(b))
+
     def hecho(self) -> str:
         time.sleep(0.15)
         self.espera("() => !S.task && !document.querySelector('#v-copias').hidden && !document.querySelector('dialog[open]')")
@@ -819,8 +872,8 @@ class Copias(App):
     def crea(self, clave=CLAVE, codigo=False, a_la_vista=False) -> str:
         p = self.p
         p.click("[data-vista=copias]")
-        p.click("text=Qué proteger")
-        p.click("text=Dónde dejarla")
+        p.click("#v-copias >> text=Qué proteger")
+        p.click("#v-copias >> text=Dónde dejarla")
         self.espera("() => !!(draft.source && draft.dest)")
         p.fill("#clave-copia", clave)
         p.fill("#clave-copia-2", clave)
@@ -828,7 +881,7 @@ class Copias(App):
             p.click("#v-copias label:has-text('código de recuperación')")
         if a_la_vista:
             p.click("#v-copias label:has-text('Ocultar los nombres')")
-        p.click("text=Hacer la copia")
+        p.click("#v-copias >> text=Hacer la copia")
         if codigo:
             p.click("text=Ya lo tengo")
         return self.hecho()
@@ -879,19 +932,21 @@ def t_copias(c, d):
     a.mete({"a.txt": "uno", "Viaje/Faro ñ.txt": "un faro", "Viaje/vacío.dat": "", "Thumbs.db": "x", ".oculto/.env": "con punto", "medias.zip.crdownload": "a medio bajar"})
     a.haz("await pon('Cosas/foto.jpg', new Uint8Array(1500000)); await pon('Nube/otra.txt', 'ya estaba');")
     p.click("[data-vista=copias]")
-    p.click("text=Hacer la copia")
+    p.click("#v-copias >> text=Hacer la copia")
     ok("pide elegir las carpetas", "Falta elegir" in p.text_content("#v-copias .ojo[role=alert]"))
-    p.click("text=Qué proteger")
+    p.click("#v-copias >> text=Qué proteger")
     p.evaluate("() => { elige.destino = 'Cosas/Viaje'; }")
-    p.click("text=Dónde dejarla")
+    p.click("#v-copias >> text=Dónde dejarla")
     a.espera("() => document.querySelector('#v-copias .ojo[role=alert]').textContent.includes('dentro de la carpeta que quieres proteger')")
     ok("no deja meter la copia en lo que se copia", True)
     p.evaluate("() => { elige.destino = 'Nube'; }")
-    p.click("text=Dónde dejarla")
+    p.click("#v-copias >> text=Dónde dejarla")
     a.espera("() => !document.querySelector('#v-copias .ojo[role=alert]').textContent")
     ok("dice qué carpeta queda sin cifrar y cuál no", all(x in p.text_content("#v-copias .eleccion") for x in ("Cosas Se queda como está, sin cifrar.", "«Copia de Cosas», cifrada")), p.text_content("#v-copias .eleccion"))
     ok("la primera vez lo cifra todo", a.crea(codigo=True).startswith("5 ficheros cifrados y comprobados"), p.text_content("#v-copias"))
     codigo = p.evaluate("() => S.copy.code")
+    hoja = a.imprime()
+    ok("y se puede imprimir su hoja de recuperación", all(x in hoja for x in (CLAVE, codigo, "Copia de Cosas", "Argon2id, 256 MiB")), hoja)
     antes = a.nube()
     ok("un .enc por fichero y el índice, sin nombres a la vista", len(antes) == 6 and all(re.fullmatch(r"([0-9a-z]{16}|indice)\.enc", n) for n in antes), list(antes))
     ok("no toca lo demás", "otra.txt" in a.nube("Nube"))
@@ -1027,6 +1082,8 @@ def t_explorar(c, d):
     ok("se eligen varios, también de otras carpetas", p.text_content(".elegidos b").startswith("2 elegidos"), p.text_content(".elegidos"))
     a.haz("await quita('Vuelta/Cosas'); await quita('Cosas/Papeles');")
     p.click(".elegidos >> text=Recuperar")
+    ok("si falta alguno en la carpeta, pregunta dónde los deja", "En «Cosas» falta uno de los 2" in a.ventana(), p.text_content("#ventana"))
+    p.click("#ventana button:has-text('En otra carpeta')")
     a.hecho()
     ok("y se recuperan juntos", sorted(a.nube("Vuelta")) == ["Cosas/Fotos/rota.jpg", "Cosas/Papeles/contrato.pdf"] and not p.locator(".elegidos").is_visible(), list(a.nube("Vuelta")))
     p.click("text=Elegir varios")
@@ -1047,12 +1104,12 @@ def t_explorar(c, d):
     p.click('.migas button >> nth=0')
     # recuperar donde no se debe
     p.evaluate("() => { elige.recuperar = 'Nube/Copia de Cosas'; }")
-    p.click("#v-copias >> text=Recuperarlo todo")
+    a.recupera()
     a.espera("() => document.querySelector('#ventana').open")
     ok("no deja recuperar dentro de la copia cifrada", "es una copia cifrada" in p.text_content("#ventana") and p.locator("#ventana .b").count() == 1, p.text_content("#ventana"))
     p.click("#ventana .b")
     p.evaluate("() => { elige.recuperar = 'Nube'; }")
-    p.click("#v-copias >> text=Recuperarlo todo")
+    a.recupera()
     a.espera("() => document.querySelector('#ventana').open")
     p.click("#ventana button:has-text('Elegir otra')")
     ok("y pregunta si la copia está dentro de la elegida", list(a.nube("Nube")) == ["Copia de Cosas/" + n for n in a.nube()], list(a.nube("Nube")))
@@ -1075,6 +1132,117 @@ def t_explorar(c, d):
     ok("al rato de no tocar nada se borran las miniaturas y los nombres", p.evaluate("() => S.copy.veiled && minis.closed && !minis.made.size && !document.querySelector('.explorador, .hueco')"), p.text_content("#v-copias"))
     a.limpia()
     ok("y al borrar todo no queda nada", p.evaluate("() => minis.closed && !minis.made.size && !document.querySelector('.hueco')"))
+    a.cierra()
+
+
+def t_copias_movidos(c, d):
+    """Lo que cambia de sitio o de nombre en la carpeta original (solo Chromium)"""
+    if c.browser.browser_type.name != "chromium":
+        return
+    a = Copias(c)
+    p = a.p
+    a.mete({f"Fotos/f{i}.txt": f"foto número {i}" for i in range(12)})
+    a.mete({"nota.txt": "una nota", "cuentas.txt": "de enero"})
+    a.crea()
+    antes = a.nube()
+    a.mueve(*((f"Fotos/f{i}.txt", f"Álbum/2026/f{i}.txt") for i in range(12)), ("nota.txt", "nota buena.txt"))
+    dice = a.actualiza()
+    luego = a.nube()
+    ok("lo que cambia de sitio no se vuelve a cifrar", dice == "13 ficheros han cambiado de sitio o de nombre, y en la copia también, sin volver a cifrarlos. 1 ya estaba.", dice)
+    ok("ni se guarda dos veces", set(antes) == set(luego) and all(antes[n] == luego[n] for n in antes if n != "indice.enc") and "solo están en la copia" not in p.text_content("#v-copias"), (len(antes), len(luego)))
+    ok("en la copia está en su sitio nuevo, y se abre", a.comprueba() and a.dentro()["ahora"] == {**{f"Álbum/2026/f{i}.txt": f"foto número {i}" for i in range(12)}, "nota buena.txt": "una nota", "cuentas.txt": "de enero"})
+    i = a.indice()
+    ok("el índice apunta la ruta que lleva dentro, y avisa a las versiones anteriores", i["v"] == 2 and ["nota buena.txt", "nota.txt"] in [[f[0], f[5]] for f in i["files"] if len(f) > 5], i["files"])
+    a.mete({"nota buena.txt": "una nota cambiada"})
+    a.actualiza()
+    a.mueve(("nota buena.txt", "Papeles/nota.txt"))
+    a.actualiza()
+    dentro = a.dentro()
+    ok("sus versiones anteriores van con él", dentro["antes"] == {"Papeles/nota.txt": ["una nota"]} and dentro["ahora"]["Papeles/nota.txt"] == "una nota cambiada", dentro)
+    # con la otra implementación
+    copia = os.path.join(d, "movida")
+    a.exporta(copia)
+    r = terminal("decrypt", copia, "-o", os.path.join(d, "sale"))
+    sale = {os.path.relpath(os.path.join(x, n), os.path.join(d, "sale")).replace(os.sep, "/"): open(os.path.join(x, n), encoding="utf-8").read() for x, _, l in os.walk(os.path.join(d, "sale")) for n in l}
+    ok("cipher.py lo deja todo en su sitio nuevo", r.returncode == 0 and {n: t for n, t in sale.items() if "anteriores" not in n} == dentro["ahora"] and [t for n, t in sale.items() if n.startswith("Versiones anteriores/Papeles/nota (")] == ["una nota"], (r.stderr.decode()[-300:], list(sale)))
+    # vuelve a donde estaba, y otro ocupa su sitio
+    a.mueve(*((f"Álbum/2026/f{i}.txt", f"Fotos/f{i}.txt") for i in range(12)))
+    a.actualiza()
+    ok("si vuelve a donde estaba, queda como al principio", [f for f in a.indice()["files"] if f[0].startswith("Fotos/") and len(f) > 4] == [], a.indice()["files"])
+    a.mueve(("cuentas.txt", "cuentas de enero.txt"))
+    a.mete({"cuentas.txt": "de febrero"})
+    a.actualiza()
+    dentro = a.dentro()["ahora"]
+    ok("si otro ocupa su sitio, se guardan los dos", (dentro["cuentas.txt"], dentro.get("cuentas de enero.txt")) == ("de febrero", "de enero"), dentro)
+    # parecidos que no son el mismo
+    p.evaluate("""() => { const g = FileSystemFileHandle.prototype.getFile; FileSystemFileHandle.prototype.getFile = async function () { const f = await g.call(this); return /^igual/.test(this.name) ? new File([f], f.name, { lastModified: 1e12 }) : f; }; }""")
+    a.mete({"igual 1.bin": "aaaa", "igual 2.bin": "bbbb", "igual 3.txt": ""})
+    a.actualiza()
+    a.saca("igual 1.bin", "igual 2.bin", "igual 3.txt")
+    a.mete({"igual A.bin": "cccc", "igual B.bin": "bbbb", "igual C.txt": ""})
+    dice = a.actualiza()
+    dentro = a.dentro()["ahora"]
+    ok("con el mismo tamaño y la misma fecha, decide el contenido", dice.startswith("2 ficheros cifrados") and "1 fichero ha cambiado de sitio" in dice and [dentro.get(f"igual {x}") for x in ("A.bin", "B.bin", "1.bin", "2.bin")] == ["cccc", "bbbb", "aaaa", None], (dice, dentro))
+    ok("y dos vacíos no se confunden", "igual 3.txt" in dentro and "igual C.txt" in dentro, list(dentro))
+    # si se pierde el índice, no se pierde nada más
+    a.mueve(("Fotos/f0.txt", "f0 en otro sitio.txt"))
+    a.actualiza()
+    todo = a.dentro()
+    a.limpia()
+    a.saca("indice.enc", carpeta="Nube/Copia de Cosas")
+    a.abre(CLAVE)
+    dentro = a.dentro()
+    son = lambda x: sorted([*x["ahora"].values(), *(t for l in x["antes"].values() for t in l)])
+    ok("sin índice no falta nada, con el nombre que tenía al cifrarlo", "Fotos/f0.txt" in dentro["ahora"] and son(dentro) == son(todo), (dentro, todo))
+    a.cierra()
+
+    # con los nombres a la vista, el .enc cambia de sitio con el fichero
+    a = Copias(c)
+    p = a.p
+    a.mete({"Viaje/uno.txt": "1", "Viaje/dos.txt": "2", "tres.txt": "3"})
+    a.crea(a_la_vista=True)
+    a.mueve(("Viaje/uno.txt", "Roma/uno.txt"), ("Viaje/dos.txt", "Roma/2.txt"))
+    a.actualiza()
+    ok("con los nombres a la vista, se mueve también en la copia", sorted(a.nube()) == ["Roma/2.txt.enc", "Roma/uno.txt.enc", "indice.enc", "tres.txt.enc"] and a.comprueba(), sorted(a.nube()))
+    ok("y no deja carpetas vacías", a.haz("return await hasFolder(S.copy.copy.dest, 'Viaje')") is False)
+    # se corta después de mover el .enc y antes de guardar el índice
+    a.limpia()
+    a.mueve(("Roma/uno.txt", "París/uno.txt"))
+    a.haz("await mueve('Nube/Copia de Cosas/Roma/uno.txt.enc', 'Nube/Copia de Cosas/París/uno.txt.enc')")
+    a.abre(CLAVE)
+    a.actualiza()
+    ok("si se corta a medias, la siguiente vez lo encuentra", a.dentro()["ahora"] == {"París/uno.txt": "1", "Roma/2.txt": "2", "tres.txt": "3"} and len(a.nube()) == 4 and "Falta en la copia" not in p.text_content("#v-copias"), a.dentro())
+    a.cierra()
+
+
+def t_recuperar(c, d):
+    """Volver a poner en su sitio lo que se ha borrado de la carpeta original (solo Chromium)"""
+    if c.browser.browser_type.name != "chromium":
+        return
+    a = Copias(c)
+    p = a.p
+    a.mete({"Viaje/playa.txt": "la playa", "Viaje/monte.txt": "el monte", "nota.txt": "nota"})
+    a.crea()
+    a.saca("Viaje")
+    a.actualiza()
+    ok("pregunta dónde", "Ya no están en «Cosas»" in a.recupera("Recuperarlos", "En su sitio"))
+    a.hecho()
+    ok("vuelven a su sitio", {n: v[2] for n, v in a.nube("Cosas").items()} == {"Viaje/playa.txt": "la playa", "Viaje/monte.txt": "el monte", "nota.txt": "nota"} and "solo está" not in p.text_content("#v-copias"), a.nube("Cosas"))
+    antes = set(a.nube())
+    ok("y no se vuelven a cifrar", "No había nada nuevo" in a.actualiza() and set(a.nube()) == antes)
+    a.saca("Viaje/playa.txt")
+    a.mete({"nota.txt": "nota cambiada y sin copiar"})
+    ok("si solo falta uno, lo dice", "falta uno de los 3" in a.recupera(donde="En su sitio"))
+    a.hecho()
+    ok("y lo que hay no se toca", {n: v[2] for n, v in a.nube("Cosas").items()} == {"Viaje/playa.txt": "la playa", "Viaje/monte.txt": "el monte", "nota.txt": "nota cambiada y sin copiar"}, a.nube("Cosas"))
+    ok("si no falta ninguno, va directo a elegir carpeta", a.pulsa("Recuperarlo todo") is not None and len(a.nube("Vuelta")) == 3, a.nube("Vuelta"))
+    p.evaluate("() => { elige.recuperar = 'Cosas'; }")
+    a.pulsa("Recuperarlo todo")
+    ok("y si se elige la original, no la llena de repetidos", len(a.nube("Cosas")) == 3 and "No faltaba ninguno" in p.text_content("#voz"), (list(a.nube("Cosas")), p.text_content("#voz")))
+    p.evaluate("() => { elige.recuperar = 'Cosas/Viaje'; }")
+    p.click("#v-copias >> text=Recuperarlo todo")
+    ok("avisa si se elige una de dentro", "se volverá a copiar" in a.ventana(), p.text_content("#ventana"))
+    p.click("#ventana button:has-text('Elegir otra')")
     a.cierra()
 
 
@@ -1189,10 +1357,23 @@ def t_copias_clave(c, d):
             p.click("text=Ya lo tengo")
         return aviso
 
+    otra = App(c, p.url)
+    otra.p.click("[data-vista=copias]")
+    otra.p.click('#v-copias .lista >> text="Abrir"')
+    otra.p.fill("#pide-copia", CLAVE)
+    otra.p.keyboard.press("Enter")
+    otra.espera("() => !!S.copy && !S.task && !document.querySelector('#v-copias').hidden")
     aviso = cambia(codigo=True)
     ok("avisa de lo que va a hacer", "9 ficheros" in aviso and "ni tampoco su código de recuperación" in aviso, aviso)
     a.hecho()
     ok("la cambia y la enseña para guardarla", p.text_content("#t-copias") == "Clave cambiada" and "Guarda la clave" in p.text_content("#v-copias"), p.text_content("#v-copias"))
+    q = otra.p
+    q.click(".vistas button:has-text('Lista')")
+    q.click('[aria-label="Eliminar f7.txt"]')
+    q.click("#ventana button:has-text('de los dos sitios')")
+    otra.espera("() => document.querySelector('#voz').textContent.includes('se ha cambiado desde otro sitio')")
+    ok("otra pestaña que la tuviera abierta no toca nada", "f7.txt" in a.nube("Cosas") and "f7.txt" in a.dentro()["ahora"])
+    otra.p.close(run_before_unload=False)
     codigo = p.evaluate("() => S.copy.code")
     ok("todo se abre con ella, también lo de antes", a.comprueba() and a.dentro()["antes"] == {"f0.txt": ["fichero 0"]})
     a.limpia()
@@ -1205,11 +1386,7 @@ def t_copias_clave(c, d):
     ok("el código nuevo, sí", "8 ficheros" in a.abre(codigo))
     # cada .enc, suelto y con la otra implementación
     copia = os.path.join(d, "copia")
-    os.mkdir(copia)
-    for n in a.nube():
-        b = a.haz("const f = await (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Nube')).getDirectoryHandle('Copia de Cosas')).getFileHandle(a[0])).getFile(); return [...new Uint8Array(await f.arrayBuffer())]", n)
-        with open(os.path.join(copia, n), "wb") as f:
-            f.write(bytes(b))
+    a.exporta(copia)
     r = terminal("verify", copia, clave=nueva)
     ok("cipher.py los abre todos con la nueva", r.returncode == 0, r.stderr.decode()[-300:])
     ok("y ninguno con la antigua", terminal("verify", copia, clave=CLAVE).returncode == 1)
@@ -1243,7 +1420,7 @@ def t_copias_tropiezos(c, d):
     a.mete({"nuevo.txt": "n", "Otra/d.txt": "d"})
     ok("una carpeta que no se deja leer no impide copiar lo demás", a.actualiza().startswith("2 ficheros cifrados") and "Prohibida/" in p.text_content("#v-copias .aviso"), p.text_content("#v-copias"))
     ok("y no se da por borrado lo que hay en ella", "solo está en la copia" not in p.text_content("#v-copias"))
-    p.evaluate("() => { veta = ''; }")
+    p.evaluate("() => { veta = '?'; }")
     # el programa de la nube tiene cogido el fichero un momento
     a.haz("""window.tropiezos = 9; const c = FileSystemFileHandle.prototype.createWritable;
       FileSystemFileHandle.prototype.createWritable = function (o) { if (!this.name.startsWith('indice') && tropiezos++ < 2) return Promise.reject(new DOMException('en uso', 'NoModificationAllowedError')); return c.call(this, o); };""")
@@ -1267,6 +1444,25 @@ def t_copias_tropiezos(c, d):
     a.actualiza()
     ok("ni escriben las dos a la vez", "otra pestaña" in p.text_content("#voz"), p.text_content("#voz"))
     p.evaluate("() => suelta()")
+    # en Windows, «Foto.txt» y «FOTO.txt» son el mismo fichero: quien pregunta por uno encuentra el otro
+    a.haz("""const P = FileSystemDirectoryHandle.prototype, real = async (d, n) => { for await (const h of d.values()) if (h.name.toLowerCase() === n.toLowerCase()) return h.name; return n; };
+      window.antes = {}; for (const f of ['getFileHandle', 'getDirectoryHandle', 'removeEntry']) { const g = antes[f] = P[f]; P[f] = async function (n, o) { return g.call(this, await real(this, n), o); }; }""")
+    a.mete({"Foto.txt": "la foto"})
+    a.actualiza()
+    a.mueve(("Foto.txt", "paso.txt"), ("paso.txt", "FOTO.txt"))
+    dice = a.actualiza()
+    ok("cambiar solo las mayúsculas es cambiar de nombre", "1 fichero ha cambiado" in dice and "FOTO.txt" in a.dentro()["ahora"] and "Foto.txt" not in a.dentro()["ahora"], dice)
+    a.saca("FOTO.txt")
+    a.mete({"foto.txt": "otra foto distinta"})
+    a.actualiza()
+    p.click(".vistas button:has-text('Lista')")
+    p.click('[aria-label="Eliminar FOTO.txt"]')
+    ok("al eliminar, mira el nombre letra por letra", "En tu carpeta ya no está" in a.ventana(), p.text_content("#ventana"))
+    p.click('#ventana >> text="Eliminarlo"')
+    a.espera("() => !S.copy.copy.files.has('FOTO.txt') && !document.querySelector('dialog[open]')")
+    ok("y no se lleva por delante otro que solo se distingue en eso", a.nube("Cosas")["foto.txt"][2] == "otra foto distinta" and a.dentro()["ahora"]["foto.txt"] == "otra foto distinta", list(a.nube("Cosas")))
+    a.saca("foto.txt")
+    a.haz("for (const f in antes) FileSystemDirectoryHandle.prototype[f] = antes[f]; await S.copy.copy.alone(() => S.copy.copy.remove(['foto.txt']));")
     # elegir mal la carpeta
     a.mete({"foto.jpg": "de otra cosa"}, "Distinta")
     p.evaluate("() => { elige.origen = 'Distinta'; }")
@@ -1289,18 +1485,18 @@ def t_copias_tropiezos(c, d):
     # una segunda copia encima de otra, o dentro
     p.click("[data-vista=copias]")
     p.evaluate("() => { elige.origen = 'Distinta'; elige.destino = 'Nube/Copia de Cosas'; }")
-    p.click("text=Qué proteger")
-    p.click("text=Dónde dejarla")
+    p.click("#v-copias >> text=Qué proteger")
+    p.click("#v-copias >> text=Dónde dejarla")
     a.espera("() => document.querySelector('#v-copias .ojo[role=alert]').textContent.includes('es la copia de otra carpeta')")
     ok("no mete una copia dentro de otra", True)
     p.evaluate("() => { elige.origen = 'Nube/Copia de Cosas'; elige.destino = 'Nube2'; }")
-    p.click("text=Qué proteger")
-    p.click("text=Dónde dejarla")
+    p.click("#v-copias >> text=Qué proteger")
+    p.click("#v-copias >> text=Dónde dejarla")
     a.espera("() => document.querySelector('#v-copias .ojo[role=alert]').textContent.includes('ya es una copia cifrada')")
     ok("ni toma una copia por la carpeta original", True)
     p.evaluate("() => { elige.origen = 'Cosas'; elige.destino = 'Nube'; }")
-    p.click("text=Qué proteger")
-    p.click("text=Dónde dejarla")
+    p.click("#v-copias >> text=Qué proteger")
+    p.click("#v-copias >> text=Dónde dejarla")
     a.espera("() => document.querySelector('#v-copias .ojo[role=alert]').textContent.includes('Ahí ya hay una «Copia de Cosas»')")
     ok("ni empieza otra encima", True)
     # una antigua en el sitio de la buena
@@ -1338,6 +1534,10 @@ def t_vigilar(c, d):
     a.espera("() => S.copy.copy.files.has('Dentro/b.txt') && !S.copy.watch.task", segundos=40)
     ok("cifra lo que llega sin pulsar nada", a.dentro()["ahora"] == {"a.txt": "uno", "Dentro/b.txt": "dos"}, a.dentro())
     ok("y sin estorbar", p.input_value("#texto") == "mientras, otra cosa" and p.is_visible("#texto"))
+    antes = set(a.nube())
+    a.mueve(("Dentro/b.txt", "Fuera/b.txt"))
+    a.espera("() => S.copy.copy.files.has('Fuera/b.txt') && !S.copy.watch.task", segundos=40)
+    ok("si algo cambia de sitio, lo sigue sin volver a cifrarlo", set(a.nube()) == antes and a.dentro()["ahora"] == {"a.txt": "uno", "Fuera/b.txt": "dos"}, a.dentro())
     p.click("[data-vista=copias]")
     a.saca("a.txt")
     a.espera("() => document.querySelector('#v-copias').textContent.includes('Un fichero ya solo está en la copia')", segundos=40)
@@ -1358,7 +1558,7 @@ def t_vigilar(c, d):
     p.fill("#pide-copia", CLAVE)
     p.keyboard.press("Enter")
     a.hecho()
-    ok("para volver a verlo pide la clave", "Dentro" in p.text_content("#v-copias") and "c.txt" in p.text_content("#v-copias"), p.text_content("#v-copias"))
+    ok("para volver a verlo pide la clave", "Fuera" in p.text_content("#v-copias") and "c.txt" in p.text_content("#v-copias"), p.text_content("#v-copias"))
     # con la copia oculta, lo demás también se borra
     p.evaluate("() => { lastTouch = Date.now() - 11 * 60000; }")
     a.espera("() => S.copy && S.copy.veiled")
@@ -1398,6 +1598,101 @@ def t_disco(c, d):
     a.p.click("[data-vista=copias]")
     a.espera("() => document.querySelector('#v-copias').textContent.includes('no recordará tus copias')")
     ok("y explica por qué", "Cipher en la web" in a.p.text_content("#v-copias"))
+    a.cierra()
+
+
+def t_fotos(c, d):
+    """El visor: ampliar, mover, pasar con el dedo y seguir después de eliminar (solo Chromium)"""
+    if c.browser.browser_type.name != "chromium":
+        return
+    a = Copias(c)
+    p = a.p
+    a.haz("for (const [n, w, h] of [['1', 2400, 1800], ['2', 600, 1800], ['3', 60, 40]]) { const cv = new OffscreenCanvas(w, h); cv.getContext('2d').fillRect(0, 0, w, h); await pon('Cosas/' + n + '.png', await cv.convertToBlob({ type: 'image/png' })); }")
+    a.mete({"4.txt": "un texto", "5.exe": "MZ"})
+    a.crea()
+    cual = lambda: p.text_content("#t-visor") if p.evaluate("() => document.querySelector('#visor').open") else ""
+
+    def foto(n):
+        a.espera("(n) => { const i = document.querySelector('#visor img'); return document.querySelector('#t-visor').textContent === n && i && i.complete && i.naturalWidth; }", n)
+        time.sleep(0.05)
+
+    def caja():
+        time.sleep(0.3)
+        return p.evaluate("() => { const r = document.querySelector('#visor img').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }")
+
+    p.click('.explorador [aria-label^="Ver "] >> nth=0')
+    foto("1.png")
+    entera = caja()
+    ok("dice por cuál va", p.text_content("#visor header p") == "1 de 4", p.text_content("#visor header p"))
+    p.mouse.move(300, 300)
+    p.mouse.wheel(0, -300)
+    cerca = caja()
+    fijo = [round((300 - x[0]) / x[2], 2) == round((300 - entera[0]) / entera[2], 2) for x in (cerca,)]
+    ok("con la rueda se amplía, y el punto que se señala no se mueve", cerca[2] > entera[2] * 1.5 and fijo == [True], (entera, cerca))
+    p.mouse.down()
+    p.mouse.move(340, 320, steps=4)
+    p.mouse.up()
+    ok("ampliada, se mueve arrastrando", caja()[:2] == [cerca[0] + 40, cerca[1] + 20], (cerca, caja()))
+    p.keyboard.press("ArrowRight")
+    ok("y con las flechas, sin pasar a otra", cual() == "1.png" and caja()[0] == cerca[0] - 50, caja())
+    p.keyboard.press("0")
+    ok("con el 0 vuelve a verse entera", caja() == entera, caja())
+    p.mouse.dblclick(600, 400)
+    ok("con doble clic, a su tamaño real", abs(caja()[2] - 2400) < 3 and p.get_attribute("[data-util=ampliar]", "aria-label") == "Ver entera", caja())
+    p.click("[data-util=ampliar]")
+    ok("el botón hace lo mismo", caja() == entera and p.get_attribute("[data-util=ampliar]", "aria-label") == "Ampliar", caja())
+    # con el dedo
+    cdp = c.new_cdp_session(p)
+    toca = lambda tipo, *pts: cdp.send("Input.dispatchTouchEvent", {"type": tipo, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(pts)]})
+
+    def desliza(x0, x1):
+        toca("touchStart", (x0, 400))
+        for i in range(1, 9):
+            toca("touchMove", (x0 + (x1 - x0) * i / 8, 400 + i))
+        toca("touchEnd")
+
+    desliza(700, 300)
+    foto("2.png")
+    ok("con el dedo, de lado, pasa a la siguiente", True)
+    desliza(300, 700)
+    foto("1.png")
+    ok("y a la anterior", True)
+    toca("touchStart", (500, 400), (540, 400))
+    for i in range(1, 9):
+        toca("touchMove", (500 - i * 10, 400), (540 + i * 10, 400))
+    toca("touchEnd")
+    ok("con dos dedos se amplía", caja()[2] > entera[2] * 3 and cual() == "1.png", caja())
+    desliza(400, 440)
+    ok("y con uno se mueve, sin pasar a otra", cual() == "1.png" and p.evaluate("() => visualViewport.scale") == 1)
+    p.keyboard.press("0")
+    desliza(300, 700)
+    a.espera("() => (document.querySelector('#visor pre') || {}).textContent === 'un texto'")
+    desliza(700, 300)
+    foto("1.png")
+    ok("también en los textos", True)
+
+    # eliminar y seguir
+    def elimina(boton):
+        p.click("[data-util=papelera]")
+        a.ventana()
+        p.click(f"#ventana button:has-text('{boton}')")
+
+    elimina("Dejarlo")
+    ok("si se dice que no, sigue en la misma", cual() == "1.png" and "1.png" in a.nube("Cosas"))
+    elimina("de los dos sitios")
+    foto("2.png")
+    ok("al eliminar una, enseña la siguiente", p.text_content("#visor header p") == "1 de 3" and sorted(a.nube("Cosas")) == ["2.png", "3.png", "4.txt", "5.exe"], sorted(a.nube("Cosas")))
+    p.keyboard.press("ArrowLeft")
+    a.espera("() => !!document.querySelector('#visor pre')")
+    elimina("de los dos sitios")
+    foto("3.png")
+    ok("si era la última, la anterior", True)
+    elimina("de los dos sitios")
+    foto("2.png")
+    elimina("de los dos sitios")
+    a.espera("() => !document.querySelector('#visor').open")
+    ok("y cuando no queda ninguna, se cierra", sorted(a.nube("Cosas")) == ["5.exe"], sorted(a.nube("Cosas")))
+    ok("al cerrar no queda nada a la vista ni en memoria", p.evaluate("() => viewing === '' && !document.querySelector('#visor').childElementCount"))
     a.cierra()
 
 

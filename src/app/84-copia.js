@@ -4,7 +4,8 @@
  * solo lo que haya cambiado. El índice es una comodidad: si se pierde, se rehace abriendo los demás.
  *
  * De la copia no desaparece nada sin pedirlo. Lo que se borra de la carpeta original se conserva, y si un fichero
- * cambia, o llega otro que se llama igual, el .enc que había se guarda como versión anterior. */
+ * cambia, o llega otro que se llama igual, el .enc que había se guarda como versión anterior. Si solo cambia de sitio o
+ * de nombre, no se vuelve a cifrar: se apunta en el índice. */
 const INDEX = 'indice.enc';
 const OLD_FOLDER = 'Versiones anteriores/'; // con los nombres a la vista. Si van ocultos, se quedan donde estaban
 // Restos del sistema, de programas abiertos y de descargas a medias
@@ -37,6 +38,44 @@ async function hasFolder(dir, name) { try { await dir.getDirectoryHandle(name); 
 async function eraseAt(root, path) {
   try { const { dir, name } = await placeOf(root, path, false); await dir.removeEntry(name); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
 }
+const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1); // «Viaje/foto.jpg» -> «Viaje/»
+async function dropEmpty(root, folders) { // borra las que hayan quedado vacías, de dentro afuera
+  for (let path of new Set(folders)) while (path) {
+    try { const { dir, name } = await placeOf(root, path.slice(0, -1), false); await dir.removeEntry(name); } catch (e) { break; } // tiene algo dentro
+    path = folderOf(path.slice(0, -1));
+  }
+}
+/* Lo que hay en una carpeta, letra por letra. En Windows, quien pregunta por «foto.jpg» encuentra también «Foto.jpg», y si es
+ * para borrar, no da igual cuál de los dos sea. */
+class Exact {
+  constructor(root) { this.root = root; this.lists = new Map(); }
+  async list(folder) {
+    if (!this.lists.has(folder)) {
+      const dir = folder ? await this.get(folder.slice(0, -1)) : this.root;
+      const names = new Map();
+      if (dir && dir.kind === 'directory') for await (const h of dir.values()) names.set(h.name, h);
+      this.lists.set(folder, names);
+    }
+    return this.lists.get(folder);
+  }
+  async get(path) { return (await this.list(folderOf(path))).get(baseName(path)) || null; }
+}
+/* De esas rutas, las que se pueden escribir en la carpeta sin pisar nada. Aquí sí decide el sistema qué nombres son iguales. */
+async function absent(root, paths) {
+  await root.keys().next(); // si falta la carpeta entera, falla aquí
+  const dirs = new Map([['', root]]);
+  const folder = async (path) => {
+    if (!dirs.has(path)) {
+      const up = await folder(folderOf(path.slice(0, -1)));
+      dirs.set(path, up && await up.getDirectoryHandle(baseName(path.slice(0, -1))).catch((e) => { if (e.name === 'NotFoundError' || e.name === 'TypeMismatchError') return null; throw e; }));
+    }
+    return dirs.get(path);
+  };
+  const out = [];
+  for (const path of paths) { const dir = await folder(folderOf(path)); if (!dir || !(await hasFile(dir, baseName(path)))) out.push(path); }
+  return out;
+}
+const sameBytes = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 
 /* Escribe un .enc y lo vuelve a leer con `check`. Hasta que no está entero no sustituye al que hubiera. */
 async function writeAt(root, path, write, check) {
@@ -105,8 +144,9 @@ function dated(path, ms) {
 const fitting = (path) => (baseName(path).length > MAX_NAME ? path.slice(0, path.lastIndexOf('/') + 1) + safePart(baseName(path)) : path);
 
 class FolderCopy {
-  /* files:  ruta -> { file, size, mtime, seen }. `file` es su .enc. `seen` es otra fecha con la que ya se comprobó que es igual
-   * old:    versiones anteriores, [{ path, file, size, mtime, until }]. `until`: cuándo dejó de ser la última
+  /* files:  ruta -> { file, size, mtime, seen, inner }. `file` es su .enc. `seen` es otra fecha con la que ya se comprobó que es
+   *         igual. `inner` es la ruta que lleva escrita dentro el .enc, si el fichero ha cambiado de sitio desde que se cifró
+   * old:    versiones anteriores, [{ path, file, size, mtime, until, inner }]. `until`: cuándo dejó de ser la última
    * before: las cerraduras de antes, mientras se está cambiando la clave
    * there:  los .enc que había en la carpeta la última vez que se miró */
   constructor(o) { Object.assign(this, { files: new Map(), old: [], locks: [], before: [], hidden: true, updated: 0, partial: false, source: null }, o); }
@@ -128,23 +168,24 @@ class FolderCopy {
     if (this.closed) throw new C.CipherError('ABORTED'); // las cerraduras ya están borradas
     const locks = (list) => list.map((l) => ({ kdf: Object.assign({}, l.kdf, { salt: C.hex(l.kdf.salt) }), master: C.hex(l.master), recovery: !!l.recovery }));
     const data = {
-      v: 1, id: C.hex(this.id), name: this.name, hidden: this.hidden, updated: this.updated,
+      v: [...this.files.values(), ...this.old].some((f) => f.inner) ? 2 : 1, // antes de la 2.5 no se entendía `inner`
+      id: C.hex(this.id), name: this.name, hidden: this.hidden, updated: this.updated,
       locks: locks(this.locks), // lo que sale de la clave, para poder añadir ficheros que se abran también con el código de recuperación
       before: this.before.length ? locks(this.before) : undefined,
-      files: [...this.files].map(([path, f]) => [path, f.file, f.size, f.mtime, ...(f.seen ? [f.seen] : [])]),
-      old: this.old.length ? this.old.map((f) => [f.path, f.file, f.size, f.mtime, f.until]) : undefined,
+      files: [...this.files].map(([path, f]) => [path, f.file, f.size, f.mtime, ...(f.inner ? [f.seen || 0, f.inner] : f.seen ? [f.seen] : [])]),
+      old: this.old.length ? this.old.map((f) => [f.path, f.file, f.size, f.mtime, f.until, ...(f.inner ? [f.inner] : [])]) : undefined,
     };
     this.stamp = stampOf(await writeEnc(motor, this.dest, INDEX, [{ kind: 'backup', data: te.encode(JSON.stringify(data)) }], this.locks));
   }
   static parse(text) {
     let d;
     try { d = JSON.parse(text); } catch (e) { throw new C.CipherError('DAMAGED'); }
-    if (d.v !== 1) throw new C.CipherError('VERSION');
+    if (d.v !== 1 && d.v !== 2) throw new C.CipherError('VERSION');
     const locks = (list) => (list || []).map((l) => ({ type: 'password', kdf: Object.assign({}, l.kdf, { salt: C.unhex(l.kdf.salt) }), master: C.unhex(l.master), recovery: l.recovery }));
     return new FolderCopy({
       id: C.unhex(d.id), name: d.name, hidden: d.hidden, updated: d.updated, locks: locks(d.locks), before: locks(d.before),
-      files: new Map(d.files.map(([path, file, size, mtime, seen]) => [path, { file, size, mtime, seen }])),
-      old: (d.old || []).map(([path, file, size, mtime, until]) => ({ path, file, size, mtime, until })),
+      files: new Map(d.files.map(([path, file, size, mtime, seen, inner]) => [path, { file, size, mtime, seen: seen || undefined, inner }])),
+      old: (d.old || []).map(([path, file, size, mtime, until, inner]) => ({ path, file, size, mtime, until, inner })),
     });
   }
   static async fromIndex(motor, p, file) {
@@ -229,36 +270,46 @@ class FolderCopy {
   newName(path) {
     return this.free(this.hidden ? Array.from(C.random(16), (x) => '0123456789abcdefghjkmnpqrstvwxyz'[x & 31]).join('') + '.enc' : fitting(path) + '.enc');
   }
-  /* Aparta un .enc que se ve con su nombre, para que ocupe su sitio el nuevo. Devuelve cómo se llama ahora. */
-  async setAside(path, f) {
-    const to = this.free(OLD_FOLDER + fitting(dated(path, f.mtime)) + '.enc');
-    const from = await placeOf(this.dest, f.file, false);
-    const handle = await from.dir.getFileHandle(from.name);
-    const { dir, name } = await placeOf(this.dest, to, true);
-    try { await handle.move(dir, name); } catch (e) { // un navegador que no sabe moverlo: se copia, y el de antes lo sustituirá el nuevo
-      const file = await handle.getFile();
-      await writeAt(this.dest, to, (sink) => sink.write(file), (made) => { if (made.size !== file.size) throw new C.CipherError('DAMAGED'); });
-    }
-    return to;
+  /* Cambia de sitio un .enc de los que se ven con su nombre. Devuelve cómo se llama ahora. */
+  async shift(f, name, names) {
+    const was = f.file;
+    const to = this.free(name);
+    try {
+      const from = await placeOf(this.dest, was, false);
+      const handle = await from.dir.getFileHandle(from.name);
+      const place = await placeOf(this.dest, to, true);
+      try { await handle.move(place.dir, place.name); } catch (e) { // un navegador que no sabe moverlo: se copia y se borra el de antes
+        const file = await handle.getFile();
+        await writeAt(this.dest, to, (sink) => sink.write(file), (made) => { if (made.size !== file.size) throw new C.CipherError('DAMAGED'); });
+        try { await from.dir.removeEntry(from.name); } catch (x) { await place.dir.removeEntry(place.name).catch(() => {}); throw x; }
+      }
+    } catch (e) { this.taken.delete(plain(to)); throw e; }
+    f.file = to;
+    names.delete(was);
+    names.add(to);
+    this.taken.delete(plain(was));
   }
 
-  /* Abre el .enc de un fichero y comprueba que es el suyo: ni otro cambiado de sitio ni una versión antigua. */
   /* Un .enc. Sin la carpeta (en el móvil) solo están los que se han elegido: `given`, .enc -> File */
   async enc(name) {
     if (this.dest) return fileAt(this.dest, name);
     if (!this.given || !this.given.has(name)) throw new DOMException('', 'NotFoundError');
     return this.given.get(name);
   }
+  /* Abre el .enc de un fichero y comprueba que es el suyo: ni otro cambiado de sitio ni una versión antigua. */
   async open(motor, path, f) {
     const p = await motor.call('open', { source: await this.enc(f.file), creds: { masters: this.masters } });
     const [e] = p.entries;
-    if (p.entries.length !== 1 || e.name !== path || e.size !== f.size || e.mtime !== f.mtime) { await motor.call('close', { sid: p.sid }); throw new C.CipherError('DAMAGED'); }
+    if (p.entries.length !== 1 || e.name !== (f.inner || path) || e.size !== f.size || e.mtime !== f.mtime) { await motor.call('close', { sid: p.sid }); throw new C.CipherError('DAMAGED'); }
     return p;
   }
   /* Apunta los .enc de la copia que no están en el índice: los de una copia que se cortó a medias, o los que añadió otro
    * ordenador. Si hay dos de un mismo fichero, el bueno es el que se cifró más tarde, y el otro, una versión anterior. */
   async adopt(motor, names, task) {
     const known = new Set([INDEX, ...[...this.files.values(), ...this.old].map((f) => f.file)]);
+    const strays = new Map(); // los que el índice conoce, pero no están donde dice
+    const mark = (name, f) => [name, f.size, f.mtime].join('|');
+    for (const [path, f] of [...this.files, ...this.old.map((f) => [f.path, f])]) if (!names.has(f.file)) strays.set(mark(f.inner || path, f), f);
     const made = new Map();
     const look = async (name) => {
       const source = await fileAt(this.dest, name);
@@ -276,6 +327,8 @@ class FolderCopy {
         const p = await look(name);
         const [e] = p.entries;
         if (p.entries.length !== 1 || e.kind) continue;
+        const stray = strays.get(mark(e.name, e));
+        if (stray) { stray.file = name; strays.delete(mark(e.name, e)); continue; } // le han cambiado el nombre, o se cortó al moverlo
         const found = { file: name, size: e.size, mtime: e.mtime };
         const now = this.files.get(e.name);
         const latest = () => { this.files.set(e.name, found); made.set(e.name, p.created); };
@@ -298,22 +351,25 @@ class FolderCopy {
     }
     try {
       const [e] = p.entries;
-      if (p.entries.length !== 1 || e.name !== f.path) return 'ajeno';
+      if (p.entries.length !== 1 || e.name !== (now.inner || f.path)) return 'ajeno';
       Object.assign(now, { size: e.size, mtime: e.mtime }); // el índice podía ir un paso por detrás
       if (e.size !== f.size) return 'otro';
       if (e.mtime === f.mtime) return 'igual';
-      let at = 0;
-      const different = new Error();
-      try {
-        await motor.call('read', { sid: p.sid, index: 0 }, { chunk: async (c) => {
-          const mine = new Uint8Array(await f.file.slice(at, at + c.length).arrayBuffer());
-          if (mine.length !== c.length || mine.some((x, i) => x !== c[i])) throw different;
-          at += c.length;
-        } });
-      } catch (x) { if (x === different) return 'otro'; throw x; }
+      if (!(await this.sameContent(motor, p.sid, f))) return 'otro';
       now.seen = f.mtime; // solo cambia la fecha: se recuperó, o se copió a otro ordenador
       return 'igual';
     } finally { if (!motor.closed) await motor.call('close', { sid: p.sid }); }
+  }
+  async sameContent(motor, sid, f, onProgress) { // entero, byte a byte
+    let at = 0;
+    const different = new Error();
+    try {
+      await motor.call('read', { sid, index: 0 }, { progress: onProgress, chunk: async (c) => {
+        if (!sameBytes(c, new Uint8Array(await f.file.slice(at, at + c.length).arrayBuffer()))) throw different;
+        at += c.length;
+      } });
+    } catch (e) { if (e === different) return false; throw e; }
+    return at === f.size;
   }
   /* Cifra un fichero de la carpeta original. Devuelve false si no hacía falta. */
   async put(motor, f, names, report, onProgress) {
@@ -325,13 +381,8 @@ class FolderCopy {
       if (state === 'igual') return false;
       if (state === 'roto') file = now.file; // no hay nada que conservar
       else {
-        if (!this.hidden && !now.file.startsWith(OLD_FOLDER)) {
-          const was = now.file;
-          now.file = await this.setAside(f.path, now); // si lo que sigue falla, el índice sabe dónde está
-          names.delete(was);
-          names.add(now.file);
-          this.taken.delete(plain(was));
-        }
+        // Se aparta, para que ocupe su sitio el nuevo. Si lo que sigue falla, el índice sabe dónde está
+        if (!this.hidden && !now.file.startsWith(OLD_FOLDER)) await this.shift(now, OLD_FOLDER + fitting(dated(f.path, now.mtime)) + '.enc', names);
         if (state === 'otro') keep = Object.assign({}, now, { path: f.path });
       }
     }
@@ -362,6 +413,60 @@ class FolderCopy {
     const away = [...this.files.keys()].filter((p) => !here.has(p) && !closed.some((c) => p.startsWith(c)));
     return { found, failed, news, away };
   }
+  /* Lo que ha cambiado de sitio o de nombre en la carpeta original: falta uno, y hay uno nuevo que ocupa lo mismo, tiene su
+   * nombre o su fecha y, comparados enteros, llevan lo mismo. Devuelve las rutas nuevas. */
+  async follow(task, news, gone, names) {
+    const missing = new Map(); // tamaño -> rutas que faltan
+    for (const path of gone) { const { size } = this.files.get(path); if (!missing.has(size)) missing.set(size, new Set()); missing.get(size).add(path); }
+    const groups = new Map(); // y los nuevos que podrían ser esos
+    for (const f of news) if (!this.files.has(f.path) && missing.has(f.size)) { if (!groups.has(f.size)) groups.set(f.size, []); groups.get(f.size).push(f); }
+    if (!groups.size) return new Set();
+    const moved = new Map(); // de dónde -> adónde
+    const m = meter(task.show, this.id, 'Reconociendo lo que has movido', [...groups.values()].flat());
+    await inLanes(task, [...groups], async (motor, [size, list]) => {
+      const left = missing.get(size);
+      for (const f of list) {
+        const alike = [];
+        for (const path of left) {
+          const o = this.files.get(path);
+          const like = (baseName(path) === baseName(f.path) ? 2 : 0) + (o.mtime === f.mtime || o.seen === f.mtime ? 1 : 0);
+          if (like > (size ? 0 : 1)) alike.push([like, path]); // dos vacíos llevan lo mismo aunque no tengan que ver
+        }
+        alike.sort((a, b) => b[0] - a[0]);
+        for (const [, path] of alike.slice(0, 20)) if (await this.holds(motor, path, f, (d, t) => m.at(f, d / t))) {
+          const o = this.files.get(path);
+          if (o.mtime !== f.mtime) o.seen = f.mtime;
+          left.delete(path);
+          moved.set(path, f.path);
+          break;
+        }
+        m.end(f);
+      }
+    });
+    const inner = (f, from, to) => ((f.inner || from) === to ? undefined : f.inner || from); // ha podido volver a donde estaba
+    const left = [];
+    for (const [from, to] of moved) {
+      const f = this.files.get(from);
+      f.inner = inner(f, from, to);
+      this.files.delete(from);
+      this.files.set(to, f);
+      const name = fitting(to) + '.enc';
+      if (this.hidden || f.file.startsWith(OLD_FOLDER) || plain(name) === plain(f.file)) continue; // si solo cambian las mayúsculas, en Windows es el mismo
+      left.push(folderOf(f.file));
+      await this.shift(f, name, names).catch(() => {}); // lo tiene cogido otro programa: se queda con el nombre que tenía
+    }
+    for (const f of this.old) if (moved.has(f.path)) { const to = moved.get(f.path); f.inner = inner(f, f.path, to); f.path = to; }
+    await dropEmpty(this.dest, left);
+    return new Set(moved.values());
+  }
+  /* ¿Lleva el .enc de esa ruta lo mismo que este fichero? */
+  async holds(motor, path, f, onProgress) {
+    let p = null;
+    try {
+      p = await this.open(motor, path, this.files.get(path));
+      return await this.sameContent(motor, p.sid, f, onProgress);
+    } catch (e) { if (e.code === 'ABORTED') throw e; return false; } finally { if (p && !motor.closed) await motor.call('close', { sid: p.sid }); }
+  }
   /* Pone la copia al día. */
   async update(task) {
     task.show.phase('Mirando qué hay de nuevo');
@@ -372,15 +477,17 @@ class FolderCopy {
     this.taken = new Set([INDEX, ...names, ...[...this.files.values()].map((f) => f.file)].map(plain));
     await this.adopt(motor, names, task);
     const { found, failed, news, away } = await this.look(task);
-    const todo = [...new Set([...news, ...found.filter((f) => !names.has(this.files.get(f.path) ? this.files.get(f.path).file : ''))])];
     this.old = this.old.filter((f) => names.has(f.file));
-    const gone = away.filter((p) => names.has(this.files.get(p).file));
     const lost = away.filter((p) => !names.has(this.files.get(p).file)); // alguien ha borrado su .enc
+    const still = away.filter((p) => names.has(this.files.get(p).file));
+    const moved = await this.follow(task, news, still, names);
+    const gone = still.filter((p) => this.files.has(p));
+    const todo = [...new Set([...news.filter((f) => !moved.has(f.path)), ...found.filter((f) => !names.has(this.files.get(f.path) ? this.files.get(f.path).file : ''))])];
     for (const p of lost) { // si queda alguna versión anterior, más vale eso
       const [last] = this.old.filter((f) => f.path === p).sort((a, b) => b.until - a.until);
-      if (last) { this.old.splice(this.old.indexOf(last), 1); this.files.set(p, { file: last.file, size: last.size, mtime: last.mtime }); }
+      if (last) { this.old.splice(this.old.indexOf(last), 1); this.files.set(p, { file: last.file, size: last.size, mtime: last.mtime, inner: last.inner }); }
     }
-    const report = { found: found.length, done: 0, bytes: 0, same: found.length - todo.length, kept: 0, failed, gone, lost, stopped: false };
+    const report = { found: found.length, done: 0, bytes: 0, same: found.length - todo.length - moved.size, moved: moved.size, kept: 0, failed, gone, lost, stopped: false };
     const m = meter(task.show, this.id, 'Cifrando', todo);
     let saved = Date.now();
     let saving = null;
@@ -418,25 +525,37 @@ class FolderCopy {
     return report;
   }
 
-  /* Quita ficheros de la copia, con sus versiones anteriores. Primero del índice: si se corta, reaparecen, pero no se
-   * echa en falta nada. */
+  /* Quita ficheros de la copia, con sus versiones anteriores. */
   remove(paths) {
     const out = new Set(paths);
-    const erase = [...paths.map((p) => this.files.get(p)), ...this.old.filter((f) => out.has(f.path))];
-    for (const p of paths) this.files.delete(p);
-    this.old = this.old.filter((f) => !out.has(f.path));
-    return this.erase(erase);
+    return this.erase(() => {
+      const list = [...[...out].map((p) => this.files.get(p)).filter(Boolean), ...this.old.filter((f) => out.has(f.path))];
+      for (const p of out) this.files.delete(p);
+      this.old = this.old.filter((f) => !out.has(f.path));
+      return list;
+    });
   }
   /* Quita las versiones anteriores que dejaron de ser la última antes de una fecha. */
   prune(limit) {
-    const erase = this.old.filter((f) => f.until < limit);
-    this.old = this.old.filter((f) => f.until >= limit);
-    return this.erase(erase);
+    return this.erase(() => {
+      const list = this.old.filter((f) => f.until < limit);
+      this.old = this.old.filter((f) => f.until >= limit);
+      return list;
+    });
   }
-  async erase(list) {
+  /* `take` los saca del índice, que puede haber cambiado desde otra pestaña. Primero se guarda sin ellos y después se borran:
+   * si se corta, reaparecen, pero no se echa en falta nada. */
+  async erase(take) {
     const motor = new Motor(true);
-    try { await this.saveIndex(motor); } finally { motor.close(); }
+    let list = [];
+    try {
+      await this.refresh(motor);
+      const was = { files: new Map(this.files), old: this.old };
+      list = take();
+      try { await this.saveIndex(motor); } catch (e) { Object.assign(this, was); throw e; }
+    } finally { motor.close(); }
     for (const f of list) await eraseAt(this.dest, f.file);
+    if (!this.hidden) await dropEmpty(this.dest, list.map((f) => folderOf(f.file)));
   }
 
   /* Cambiar la clave de la copia son dos pasos. Primero, el índice: desde ese momento se abre con la nueva, y guarda lo

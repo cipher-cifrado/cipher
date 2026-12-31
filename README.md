@@ -51,8 +51,9 @@ En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dej
 </picture>
 
 - La carpeta original se queda como está, sin cifrar. No la pongas dentro de la que se sube a la nube.
-- **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
-- **Se ve sin sacarlo.** Fotos en miniatura, carpetas y un buscador por nombre, tipo y fecha. Se descifra en memoria solo lo que miras.
+- **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia, y puede volver a su sitio. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
+- **Sigue a tus ficheros.** Si los mueves o les cambias el nombre, en la copia también cambian, sin volver a cifrarlos.
+- **Se ve sin sacarlo.** Fotos en miniatura y en grande, carpetas y un buscador por nombre, tipo y fecha. Se descifra en memoria solo lo que miras.
 - Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta.
 - **En el móvil también se ve.** Elige a la vez `indice.enc` y los ficheros de la copia, desde la propia aplicación.
 - Puedes tener varias copias, cambiarles la clave y mover las carpetas de sitio.
@@ -72,7 +73,7 @@ En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dej
 - Después de cifrar, **vuelve a abrir el resultado** para comprobar que está bien.
 - Hay **dos implementaciones independientes** (el navegador y `cipher.py`) que se comprueban entre sí.
 
-De qué no protege, y por qué cada cosa es como es: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). El formato completo: [docs/FORMATO.md](docs/FORMATO.md).
+Con qué está cifrada cada cosa se ve también en la aplicación. De qué no protege, y por qué cada cosa es como es: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). El formato completo: [docs/FORMATO.md](docs/FORMATO.md).
 
 ## Preguntas frecuentes
 
@@ -100,6 +101,7 @@ python3 cipher.py verify *.enc                             # ¿siguen enteros?
 python3 cipher.py rekey copia.enc                          # cambiar la clave
 echo "secreto" | python3 cipher.py text-encrypt
 python3 cipher.py mailbox-new "Mi nombre"                  # crear un buzón
+python3 cipher.py licenses                                 # licencias, también las de lo que lleva dentro el ejecutable
 ```
 
 La clave se pide por teclado. Para programarlo, usa la variable `CIPHER_PASSWORD` o `--password-file`. Si le das varios ficheros y alguno está dañado, sigue con los demás y al final dice cuál es.
