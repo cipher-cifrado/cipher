@@ -20,7 +20,20 @@ if (window.launchQueue) {
     if (p.files && p.files.length) receive(await Promise.all(p.files.map(async (h) => ({ file: await h.getFile() }))));
   });
 }
+/* Instalarla. Chrome y Edge avisan de que se puede y abren su ventana. En el iPhone no hay aviso: se cuentan los pasos. */
 let installPrompt = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('#instalar').hidden = false; });
-addEventListener('appinstalled', () => { $('#instalar').hidden = true; });
-$('#instalar').onclick = async () => { await installPrompt.prompt(); $('#instalar').hidden = true; };
+const isApple = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+function offerInstall(yes) {
+  $('#instalar').hidden = $('#instalar-pie').hidden = !yes;
+  $('#instala').hidden = !yes || prefs.install === false || !matchMedia('(pointer: coarse)').matches;
+}
+async function install() {
+  if (installPrompt) { const p = installPrompt; installPrompt = null; offerInstall(false); await p.prompt(); return; }
+  ask('Instalar en el iPhone o el iPad', [el('ol', { class: 'pasos' }, el('li', { text: 'Abre esta página en Safari.' }), el('li', { text: 'Pulsa el botón de compartir: un cuadrado con una flecha hacia arriba.' }), el('li', { text: 'Elige «Añadir a pantalla de inicio».' }))], [{ label: 'Entendido', value: null, main: true }]);
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; offerInstall(true); });
+addEventListener('appinstalled', () => offerInstall(false));
+for (const id of ['instalar', 'instalar-pie', 'instalar-ya']) $('#' + id).onclick = install;
+$('#instalar-no').onclick = () => { prefs.install = false; savePrefs(); $('#instala').hidden = true; };
+if (isApple && !installed) offerInstall(true);

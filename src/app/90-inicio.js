@@ -11,13 +11,14 @@ function note(text) {
   $('#nota').replaceChildren(text ? el('div', { class: 'aviso suave' }, el('p', { text })) : '');
 }
 function closeSession() {
-  if (S.session) { S.session.motor.close(); S.session = null; }
+  if (S.session) { closeIndex(S.session); if (S.session.browser) dropThumbs(S.session.browser); S.session.motor.close(); S.session = null; }
   S.result = null;
   $('#v-resultado').replaceChildren();
   for (const d of $$('dialog[open]')) d.close();
 }
 function clearForm() {
   S.items = [];
+  S.given = [];
   S.wrap = S.onlySealed = false;
   S.phrase = null;
   S.name = '';
@@ -98,9 +99,9 @@ $('#elegir-carpeta').onclick = () => $('#entrada-carpeta').click();
 pick($('#entrada-ficheros'), (f) => addFiles(f.map((file) => ({ file }))));
 pick($('#entrada-carpeta'), (f) => addFiles(f.map((file) => ({ file, path: file.webkitRelativePath }))));
 pick($('#entrada-llave'), (f) => setKeyfile(f[0]));
-pick($('#entrada-copia'), (f) => openFromIndex(f));
+pick($('#entrada-copia'), giveFiles);
 pick($('#entrada-buzon'), (f) => { if (S.pickingBox) { S.pickingBox = false; askMailbox(f[0], f[0].name.replace(/^Buzón de |\.enc$/g, '')); } else { S.mailboxFile = f[0]; S.mailboxName = ''; render(); } });
-ui.vaciar.onclick = () => { S.items = []; ui.texto.value = ''; S.wrap = S.onlySealed = false; showError(null); render(); };
+ui.vaciar.onclick = () => { S.items = []; S.given = []; ui.texto.value = ''; S.wrap = S.onlySealed = false; showError(null); render(); };
 ui.reparto.onchange = () => render();
 
 let drag = 0;

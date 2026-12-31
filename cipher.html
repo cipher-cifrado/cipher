@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Cipher 2.3.0. Cifra y abre mensajes y ficheros sin que salgan de tu equipo.
+  Cipher 2.4.0. Cifra y abre mensajes y ficheros sin que salgan de tu equipo.
   https://github.com/rkarillo-tech/cipher
 
   MIT License
@@ -30,7 +30,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4sukkjBFS49Qqi95qSwC6Qpqo4X9tDo9bSLkqZU2Av4=' 'sha256-OJWk5F4HYgmShl8S25Uphak1y1vhKNNbzjctsrVxK6Q=' 'sha256-Bgv9F2trb+E6RLE1In6gDejNnrYVs9kjUibnKoignhA=' 'sha256-LZXjOsJbqN98Epy1WpcLTQijkUrn4nGOa5AwAWDjsfo=' 'sha256-+6DoYPj+yM9vutItd66FpIen1xf0vaoEONXqfbzU2N8=' 'sha256-su+/hG/3QZUBfRBoC8UVyAGkOX1wpEZu6RxGSeLon1M=' 'sha256-1Bp6ZyVhe62QX0i3pBhfE1oG4FRNDuEsGpL9is6/My8=' 'sha256-jK01bPiKn/RWcrE/TzoacpQ+P7kubsB+q51H5PBK3To=' 'sha256-s21br0AEIj6iDAsnT4GUl5AwrAxVF3YD0qsICdqk5Fo=' 'wasm-unsafe-eval'; style-src 'sha256-1gHy7jTDdmznqUGa7FtY3cyH97F0mLJSusgL3ufXWuc='; worker-src blob:; img-src data: blob:; media-src blob:; frame-src blob:; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types cipher">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4sukkjBFS49Qqi95qSwC6Qpqo4X9tDo9bSLkqZU2Av4=' 'sha256-OJWk5F4HYgmShl8S25Uphak1y1vhKNNbzjctsrVxK6Q=' 'sha256-Bgv9F2trb+E6RLE1In6gDejNnrYVs9kjUibnKoignhA=' 'sha256-LZXjOsJbqN98Epy1WpcLTQijkUrn4nGOa5AwAWDjsfo=' 'sha256-+6DoYPj+yM9vutItd66FpIen1xf0vaoEONXqfbzU2N8=' 'sha256-su+/hG/3QZUBfRBoC8UVyAGkOX1wpEZu6RxGSeLon1M=' 'sha256-1Bp6ZyVhe62QX0i3pBhfE1oG4FRNDuEsGpL9is6/My8=' 'sha256-jK01bPiKn/RWcrE/TzoacpQ+P7kubsB+q51H5PBK3To=' 'sha256-eCEKT1efBwMuEZ0NyMrrnoPP00rrdmJbDDSOhKH/4To=' 'wasm-unsafe-eval'; style-src 'sha256-UGYR2J/rIXwerB64AwJEGHdmGyCzk8aHs+3F4pWYQMY='; worker-src blob:; img-src data: blob:; media-src blob:; frame-src blob:; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types cipher">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
@@ -179,6 +179,8 @@ legend { padding: 0; font-weight: 700; }
 .medidor i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--mal); transition: width .2s; }
 .medidor[data-n='2'] i { background: var(--ojo); }
 .medidor[data-n='3'] i, .medidor[data-n='4'] i { background: var(--accion); }
+#formulario:has(#lista:not([hidden])) > .instala { display: none; }
+.instala { display: grid; gap: 8px; padding: 12px 16px; border-left: 4px solid var(--accion); background: color-mix(in srgb, var(--accion) 8%, transparent); }
 .frase { padding: 14px 16px; border-left: 4px solid var(--accion); background: color-mix(in srgb, var(--accion) 8%, transparent); }
 .frase .fila { margin-top: 10px; }
 #frase-entera { display: none; }
@@ -246,7 +248,7 @@ details[open] > summary::before { rotate: 45deg; translate: 0 -3px; }
 .fechas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 input[type=date] { height: 46px; padding: 0 12px; font: 400 17px/1.4 Atkinson, system-ui, sans-serif; color: var(--tinta); background: var(--hoja); border: 1.5px solid var(--linea2); border-radius: 8px; }
 .tipos, .vistas { display: flex; flex-wrap: wrap; gap: 8px; }
-:is(.tipos, .vistas) .b[aria-pressed=true] { color: var(--sobre); background: var(--accion); border-color: var(--accion); }
+:is(.tipos, .vistas, .fila) > .b[aria-pressed=true] { color: var(--sobre); background: var(--accion); border-color: var(--accion); }
 .tipos small { font-size: 14.5px; font-weight: 400; font-feature-settings: 'tnum'; }
 .migas { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: -4px -6px; }
 .migas .i { width: 15px; height: 15px; color: var(--tinta2); }
@@ -267,6 +269,18 @@ input[type=date] { height: 46px; padding: 0 12px; font: 400 17px/1.4 Atkinson, s
 .hueco .i { width: 34px; height: 34px; stroke-width: 1.3; }
 .hueco canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hueco[data-tipo=video]:has(canvas)::after { content: ''; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 46px; height: 46px; border-radius: 50%; background: rgb(8 14 20 / .62) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M9.5 7.5v9l7-4.5z'/%3E%3C/svg%3E") center / 34px no-repeat; }
+.elegidos { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-left: 4px solid var(--accion); background: color-mix(in srgb, var(--accion) 8%, transparent); }
+.elegidos b { margin-right: auto; }
+.marca { width: 21px; height: 21px; flex: none; margin: 0; accent-color: var(--accion); cursor: pointer; }
+.lista .elige { padding: 0; }
+.lista:not(.mosaico) .elige .abre { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 5px 18px; font-weight: 400; cursor: pointer; }
+.lista:not(.mosaico) .carpeta { gap: 0; }
+.lista:not(.mosaico) .carpeta > .marca { margin-left: 18px; }
+.mosaico :is(.carpeta, .elige) { position: relative; }
+.mosaico .marca { position: absolute; left: 8px; top: 8px; z-index: 1; width: 26px; height: 26px; }
+.mosaico .elige .abre { font-weight: 400; cursor: pointer; }
+.mosaico .elige .nombre { display: block; padding-top: 6px; }
+.elige:has(:checked) .hueco { outline: 3px solid var(--accion); outline-offset: 1px; }
 .mosaico .rotulo { display: flex; align-items: center; min-height: 48px; }
 .mosaico .carpeta .nombre { display: block; padding-top: 6px; }
 .mosaico .nombre span { font-size: 15.5px; }
@@ -392,6 +406,7 @@ dialog .b { justify-self: start; }
 <svg class="fuera" aria-hidden="true" focusable="false">
   <symbol id="i-fichero" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
   <symbol id="i-carpeta" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-papelera" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4h5v3M6 7l1 13h10l1-13M10 11v5.5M14 11v5.5"/></symbol>
   <symbol id="i-foto" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16.5l5.5-5.5 4.5 4.5 2.5-2.5 5.5 5"/><circle cx="15.5" cy="9.3" r="1.5"/></symbol>
   <symbol id="i-video" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM10 9v6l5-3z"/></symbol>
   <symbol id="i-musica" viewBox="0 0 24 24"><path d="M9 17.5V5l11-2v12.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/></symbol>
@@ -444,6 +459,10 @@ dialog .b { justify-self: start; }
 <main>
 <div id="v-inicio" class="ancho rejilla">
   <form id="formulario" class="principal" autocomplete="off" novalidate>
+    <div id="instala" class="instala" hidden>
+      <p>Puedes instalar Cipher en el móvil: tendrá su icono y funcionará sin conexión.</p>
+      <div class="fila"><button type="button" class="b chico" id="instalar-ya">Instalar</button><button type="button" class="b texto" id="instalar-no">Ahora no</button></div>
+    </div>
 
     <section aria-labelledby="t-que">
       <h2 id="t-que">Escribe, pega o suelta algo</h2>
@@ -592,7 +611,6 @@ dialog .b { justify-self: start; }
       <li><strong>Una carpeta entera:</strong> en «Copias», elige tu carpeta y la de Google Drive en tu ordenador.</li>
     </ul>
     <p>Tu carpeta original tiene que estar fuera de Drive. Si está dentro, se sube sin cifrar.</p>
-    <p>Para abrir algo desde el móvil, descarga <code>indice.enc</code>, ábrelo aquí y busca el fichero: te dirá cuál tienes que descargar.</p>
   </details>
   <details><summary>¿Cómo funciona la copia de una carpeta?</summary>
     <ul>
@@ -615,6 +633,18 @@ dialog .b { justify-self: start; }
       <li><strong>Si la copia está en la nube</strong> y no en tu ordenador, lo que mires se irá descargando, cifrado.</li>
     </ul>
   </details>
+  <details><summary>¿Cómo veo una copia en el móvil?</summary>
+    <ol>
+      <li>En «Copias», pulsa «Elegir los ficheros» y busca la carpeta «Copia de…». Google Drive suele salir en el menú de esa misma ventana.</li>
+      <li>Marca «indice.enc» y los ficheros que quieras ver, o todos.</li>
+      <li>Escribe la clave de la copia.</li>
+    </ol>
+    <p>Verás los nombres, las carpetas y las fotos en miniatura. Lo que elijas se descarga al teléfono, cifrado. Si la copia es grande, abre primero solo «indice.enc»: sale la lista de todo, y al lado de cada fichero puedes copiar el nombre que tiene en la copia.</p>
+    <p>Si vas a elegir a menudo desde el móvil, es más cómodo hacer la copia sin «Ocultar los nombres». A cambio, quien entre en tu nube verá cómo se llaman tus ficheros, aunque no lo que llevan.</p>
+  </details>
+  <details><summary>¿Cómo elimino un fichero de una copia?</summary>
+    <p>Con la papelera que tiene al lado, o con «Elegir varios». Si sigue en tu carpeta original se borra también de ella, porque si no volvería a copiarse. De tu carpeta se borra sin pasar por la papelera. Si quieres conservarlo, sácalo antes de ahí.</p>
+  </details>
   <details><summary>¿Sale algo de mi equipo?</summary>
     <p>No. Todo se calcula aquí. La propia página tiene prohibido conectarse a ningún sitio y ejecutar código que no sea suyo, y es el navegador quien lo hace cumplir. Para el uso más delicado, descarga <code>cipher.html</code> y ábrelo desde tu disco, sin conexión.</p>
   </details>
@@ -629,7 +659,7 @@ dialog .b { justify-self: start; }
     <p>De dos maneras, y ninguna necesita permisos de administrador:</p>
     <ul>
       <li><strong>Un solo fichero.</strong> Guarda <code>cipher.html</code> donde quieras, también en una memoria USB, y ábrelo con doble clic. Así no recuerda las copias de tus carpetas: hay que elegirlas cada vez.</li>
-      <li><strong>Como una aplicación.</strong> Desde la web, con Chrome o Edge, en el ordenador o en el móvil. Queda con su icono, funciona sin conexión y abre los <code>.enc</code> con doble clic.</li>
+      <li><strong>Como una aplicación.</strong> Desde la web, con Chrome o Edge, en el ordenador o en el móvil. Queda con su icono, funciona sin conexión y abre los <code>.enc</code> con doble clic. No hace falta: en el navegador funciona igual. En el iPhone, ábrela con Safari, pulsa el botón de compartir y elige «Añadir a pantalla de inicio».</li>
     </ul>
     <p class="fila solo-web"><button type="button" class="b" id="instalar" hidden>Instalar</button> <a class="b" href="cipher.html" download="cipher.html">Descargar cipher.html</a></p>
   </details>
@@ -661,7 +691,7 @@ dialog .b { justify-self: start; }
     <ul id="pruebas"></ul>
   </details>
   <details id="licencia"><summary>Licencia y créditos</summary>
-    <p>Cipher 2.3.0. © 2026 Rafael Karino Arillo (<a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">rkarillo-tech</a>). Software libre con licencia MIT: puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales, si conservas este aviso. Se ofrece tal cual, sin garantía.</p>
+    <p>Cipher 2.4.0. © 2026 Rafael Karino Arillo (<a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">rkarillo-tech</a>). Software libre con licencia MIT: puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales, si conservas este aviso. Se ofrece tal cual, sin garantía.</p>
     <pre tabindex="0">MIT License
 
 Copyright (c) 2026 Rafael Karino Arillo (rkarillo-tech)
@@ -860,8 +890,8 @@ passwords.json:
 </main>
 
 <footer class="ancho pie">
-  <p>Cipher 2.3.0. <span id="autotest">Comprobando este navegador…</span></p>
-  <p><button type="button" class="b texto" data-ayuda="licencia">Licencia MIT</button> <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">Código fuente</a></p>
+  <p>Cipher 2.4.0. <span id="autotest">Comprobando este navegador…</span></p>
+  <p><button type="button" class="b texto" id="instalar-pie" hidden>Instalar</button> <button type="button" class="b texto" data-ayuda="licencia">Licencia MIT</button> <a href="https://github.com/rkarillo-tech/cipher" target="_blank" rel="noopener noreferrer">Código fuente</a></p>
 </footer>
 
 <!-- ============ Ventanas ============ -->
@@ -2587,6 +2617,7 @@ const S = {
   items: [],          // { id, path, file, info }: info es lo que dice la cabecera si ya está cifrado
   wrap: false,        // cifrar otra vez lo que ya está cifrado
   onlySealed: false,  // de una mezcla, abrir solo lo cifrado
+  given: [],          // con el índice de una copia, los .enc que se han elegido a la vez
   phrase: null,       // frase creada por la aplicación: { text, bits }
   name: '',           // nombre que tenía, si se está modificando algo ya cifrado
   keyfile: null,      // { name, digest }
@@ -2617,6 +2648,11 @@ const isEmpty = () => !S.items.length && !hasText();
 /* ---------- Añadir cosas ---------- */
 async function addFiles(list) { // [{ file, path }]
   showError(null);
+  if (!S.items.length && list.length > 1) { // la carpeta de una copia: con el índice basta para empezar, y los demás no se tocan aún
+    const index = list.filter(({ file }) => file.name === INDEX);
+    const rest = list.filter(({ file }) => file.name !== INDEX && !JUNK.test(file.name));
+    if (index.length === 1 && rest.every(({ file }) => /\.enc$/i.test(file.name))) { S.given = rest.map((x) => x.file); list = index; }
+  }
   const many = list.length > 400;
   if (list.length > 1) list.sort((a, b) => byName.compare(a.path || a.file.name, b.path || b.file.name));
   for (const { file, path } of list) {
@@ -2676,7 +2712,7 @@ function itemRow(item) {
     item.info ? Seal.of(item.info.id, 1, 'mini') : icon(item.bad ? 'aviso' : 'fichero'),
     el('div', { class: 'nombre' }, el('span', { text: baseName(item.path).replace(HIDDEN, ''), title: item.path }), sub && el('small', { text: sub })),
     el('span', { class: 'cuanto', text: bytes((mode() === 'abrir' ? item.file : whole(item)).size) }),
-    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Quitar ' + baseName(item.path), onclick: () => { S.items = S.items.filter((x) => x !== item); render(); } }, icon('quitar')));
+    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Quitar ' + baseName(item.path), onclick: () => { S.items = S.items.filter((x) => x !== item); S.given = []; render(); } }, icon('quitar')));
 }
 function neededToOpen(o) { // la lista de lo que hará falta para abrirlo
   const li = [];
@@ -2709,7 +2745,7 @@ function render() {
   ui.lista.replaceChildren(...some.map(itemRow), ...(shown.length > some.length ? [el('li', { class: 'ayuda', text: 'y ' + (shown.length - some.length) + ' más' })] : []));
   if (shown.length) ui.hoja.dataset.ficheros = ''; else delete ui.hoja.dataset.ficheros;
   const total = shown.reduce((a, i) => a + (opening ? i.file : whole(i)).size, 0);
-  ui.resumen.textContent = shown.length > 1 ? plural(shown.length, 'fichero', 'ficheros') + ', ' + bytes(total) : '';
+  ui.resumen.textContent = S.given.length ? 'Y ' + plural(S.given.length, 'fichero', 'ficheros') + ' de la copia' : shown.length > 1 ? plural(shown.length, 'fichero', 'ficheros') + ', ' + bytes(total) : '';
   ui.vaciar.hidden = isEmpty();
   $('#elegir-carpeta').hidden = opening || !canPickFolder;
   $('#borrar-todo').hidden = !anythingToWipe();
@@ -3233,7 +3269,15 @@ async function openNow() {
     endTask();
     const box = packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'mailbox';
     if (box) { await adoptMailbox(packages[0]); return; }
-    if (packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'backup') { await showIndex(packages[0]); return; }
+    if (packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'backup') { const given = S.given; S.given = []; await showIndex(packages[0], given); return; }
+    if (S.given.length) { // se llamaba «indice.enc», pero no era el de una copia
+      const rest = S.given;
+      S.given = [];
+      closeSession();
+      await addFiles(rest);
+      openNow();
+      return;
+    }
     renderOpened();
   } catch (e) {
     task.cancel();
@@ -3268,13 +3312,12 @@ function renderOpened() {
     main.append(block(files.length ? el('h3', { text: 'Nota' }) : null, el('div', { class: 'nota', tabindex: '0', text: text }),
       el('div', { class: 'fila' }, button('Copiar', () => copy(text, true), { class: files.length ? 'b chico' : 'b principal-b', icon: 'copiar' }), files.length ? null : button('Guardar como .txt', () => saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), 'mensaje.txt'), { icon: 'guardar' }))));
   }
-  if (files.length) main.append(filesBlock(files));
+  if (files.length) main.append(filesBlock(files, s));
 
   const old = s.packages.some((p) => p.version < 3);
   const actions = [];
-  if (s.index) actions.push(button('Volver a la lista', renderIndex, { class: 'b principal-b', icon: 'atras' }));
-  else if (s.packages.length === 1 && s.packages[0].canRekey) actions.push(button('Cambiar la clave', () => changeKey(s.packages[0]), { icon: 'llave' }));
-  if (!s.index && files.reduce((a, f) => a + f.size, 0) < 1e9) actions.push(button('Modificar y volver a cifrar', () => reuse(false), { icon: 'editar' }));
+  if (s.packages.length === 1 && s.packages[0].canRekey) actions.push(button('Cambiar la clave', () => changeKey(s.packages[0]), { icon: 'llave' }));
+  if (files.reduce((a, f) => a + f.size, 0) < 1e9) actions.push(button('Modificar y volver a cifrar', () => reuse(false), { icon: 'editar' }));
   if (!verified) actions.push(button('Comprobar todo el contenido', verifyAll, { icon: 'bien' }));
   if (old) main.append(block(el('h3', { text: 'Está en un formato anterior' }), el('p', { text: 'Se abre sin problema, pero el formato actual protege más la clave y oculta el tamaño. Puedes volver a cifrarlo con la misma clave.' }), button('Pasarlo al formato actual', () => reuse(true))));
   main.append(block(el('div', { class: 'fila' }, actions, button('Cerrar y borrar de la pantalla', () => startOver(), null))));
@@ -3285,7 +3328,7 @@ function renderOpened() {
   focusTitle('t-resultado');
 }
 
-function filesBlock(files) {
+function filesBlock(files, s) {
   const total = files.reduce((a, f) => a + f.size, 0);
   const many = files.length > 1;
   const row = (f) => {
@@ -3302,6 +3345,10 @@ function filesBlock(files) {
   const save = many
     ? [window.showDirectoryPicker ? button('Guardar todo en una carpeta', () => saveAll(true), { class: 'b principal-b', icon: 'carpeta' }) : null, total < 2e9 ? button('Descargar todo (.zip)', () => saveAll(false), { class: window.showDirectoryPicker ? 'b' : 'b principal-b', icon: 'guardar' }) : null]
     : [button('Guardar', () => saveOne(files[0]), { class: 'b principal-b', icon: 'guardar' }), previewKind(files[0].name, files[0].size) ? button('Ver sin guardar', () => preview(0), { icon: 'ver' }) : null];
+  if (many && files.some(Thumbs.possible)) { // con fotos o vídeos, en miniatura
+    s.browser = { copy: { old: [], name: 'Todo' }, session: s, entries: files, files: [], look: s.browser && s.browser.look, thumbs: s.browser && s.browser.thumbs };
+    return el('div', { class: 'bloque' }, explorer(s.browser).node, el('div', { class: 'fila' }, save), el('p', { class: 'ayuda', text: 'Lo que guardes quedará en tu equipo sin cifrar.' }));
+  }
   return block(el('h3', { text: many ? plural(files.length, 'fichero', 'ficheros') + ', ' + bytes(total) : 'Un fichero' }), list, el('div', { class: 'fila' }, save),
     el('p', { class: 'ayuda', text: 'Lo que guardes quedará en tu equipo sin cifrar.' }));
 }
@@ -3319,7 +3366,7 @@ async function during(title, size, work, done, s = S.session) {
     if (e.code === 'ABORTED') { startOver(); toast('Cancelado. El paquete se ha cerrado.'); return null; }
     toast(explain(e));
     return null;
-  } finally { if (!small) { endTask(); if (s.copy) show('copias'); else if (S.session) show('resultado'); } }
+  } finally { if (!small) { endTask(); if (s.copy && !s.loose) show('copias'); else if (S.session) show('resultado'); } }
 }
 /* Lee un fichero de lo que está abierto. En una copia cada uno está en su .enc: se abre, se lee y se cierra. */
 async function reading(s, f, work) {
@@ -3377,7 +3424,8 @@ async function preview(index, s = S.session, files = s.files) {
   const focused = d.open && document.activeElement.getAttribute('aria-label');
   const arrow = (name, label, n) => (seen.length > 1 ? el('button', { type: 'button', class: 'redondo', 'aria-label': label, onclick: () => go(n) }, icon(name)) : null);
   d.replaceChildren(el('div', null, el('header', null, el('h2', { id: 't-visor', text: baseName(f.name) }), arrow('atras', 'Anterior', -1), arrow('sigue', 'Siguiente', 1),
-    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar', onclick: () => saveOne(f, s) }, icon('guardar')), el('button', { type: 'button', class: 'redondo', 'aria-label': 'Cerrar', autofocus: true, onclick: () => d.close() }, icon('quitar'))), area));
+    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar', onclick: () => saveOne(f, s) }, icon('guardar')),
+    s === S.copy && !f.as ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Eliminar', title: 'Eliminar', onclick: () => { d.close(); removeFiles(s, [f.name]); } }, icon('papelera')) : null, el('button', { type: 'button', class: 'redondo', 'aria-label': 'Cerrar', autofocus: true, onclick: () => d.close() }, icon('quitar'))), area));
   d.onkeydown = (e) => { if (seen.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.tagName !== 'VIDEO') go(e.key === 'ArrowRight' ? 1 : -1); };
   if (!d.open) d.showModal(); else ($(`[aria-label="${focused}"]`, d) || $('[aria-label=Cerrar]', d)).focus();
   let url = '';
@@ -3942,8 +3990,14 @@ class FolderCopy {
   }
 
   /* Abre el .enc de un fichero y comprueba que es el suyo: ni otro cambiado de sitio ni una versión antigua. */
+  /* Un .enc. Sin la carpeta (en el móvil) solo están los que se han elegido: `given`, .enc -> File */
+  async enc(name) {
+    if (this.dest) return fileAt(this.dest, name);
+    if (!this.given || !this.given.has(name)) throw new DOMException('', 'NotFoundError');
+    return this.given.get(name);
+  }
   async open(motor, path, f) {
-    const p = await motor.call('open', { source: await fileAt(this.dest, f.file), creds: { masters: this.masters } });
+    const p = await motor.call('open', { source: await this.enc(f.file), creds: { masters: this.masters } });
     const [e] = p.entries;
     if (p.entries.length !== 1 || e.name !== path || e.size !== f.size || e.mtime !== f.mtime) { await motor.call('close', { sid: p.sid }); throw new C.CipherError('DAMAGED'); }
     return p;
@@ -4248,7 +4302,7 @@ async function allow(handle, mode) {
 /* ---------- La pantalla «Copias» ----------
  * S.copy, mientras hay una abierta: { copy, motor, files, look, explorer, thumbs, report, gone, checked, key, code, stale, auto, watch,
  * veiled }. `auto` es que se quiere vigilar la carpeta; `watch`, que se está vigilando. */
-const canCopy = !!window.showDirectoryPicker;
+const canCopy = !!window.showDirectoryPicker && !/Android/.test(navigator.userAgent); // en Android una escritura cortada puede dejar el fichero a medias
 const draft = {}; // lo elegido para una copia nueva: { source, dest }
 function closeCopy() {
   const s = S.copy;
@@ -4290,8 +4344,14 @@ async function renderCopies() {
   main.append(el('div', null, el('h2', { id: 't-copias', tabindex: '-1', text: 'Copia cifrada de una carpeta' }),
     el('p', { class: 'entrada', text: 'Tú sigues usando tu carpeta de siempre, sin cifrar. Cipher deja en otra una copia cifrada, por ejemplo en la que sincroniza Google Drive. La primera vez lo cifra todo; después, solo lo nuevo y lo que haya cambiado.' })));
   if (!canCopy) {
-    main.append(block(el('h3', { text: 'Las copias se hacen con Chrome o Edge, en un ordenador' }), el('p', { text: 'Este navegador no deja trabajar con carpetas. Lo que sí puedes hacer aquí es abrir lo que haya en una copia:' }),
-      el('ol', { class: 'pasos' }, el('li', { text: 'Descarga «indice.enc» y ábrelo en «Cifrar o abrir». Verás la lista de tus ficheros y cómo se llama cada uno en la copia.' }), el('li', { text: 'Descarga el que quieras y ábrelo desde esa misma lista.' }))));
+    const choose = async (input) => { if (!(await canLeave())) return; startOver(); $(input).click(); };
+    main.append(block(el('h3', { text: 'Ver una copia aquí' }), el('p', { text: 'Podrás buscar en ella y ver las fotos en miniatura.' }),
+      el('ol', { class: 'pasos' }, canPickFolder ? el('li', { text: 'Elige la carpeta «Copia de…».' }) : [
+        el('li', { text: 'Pulsa el botón y busca la carpeta «Copia de…». Si está en Google Drive, suele salir en el menú de esa misma ventana.' }),
+        el('li', { text: 'Marca «indice.enc» y los ficheros que quieras ver, o todos.' })], el('li', { text: 'Escribe la clave de la copia.' })),
+      canPickFolder ? button('Elegir la carpeta', () => choose('#entrada-carpeta'), { class: 'b principal-b', icon: 'carpeta' }) : button('Elegir los ficheros', () => choose('#entrada-ficheros'), { class: 'b principal-b', icon: 'fichero' }),
+      canPickFolder ? null : el('p', { class: 'ayuda', text: 'Lo que marques se descargará al teléfono, cifrado. Si la copia es grande, empieza solo con «indice.enc»: verás la lista de todo y podrás elegir después.' })),
+    block(el('h3', { text: 'Hacer copias' }), el('p', { text: 'Se hacen con Chrome o Edge, en un ordenador. Este navegador no deja trabajar con carpetas de forma segura.' })));
     box.replaceChildren(main, aside);
     return;
   }
@@ -4472,11 +4532,24 @@ async function updateNow(s) {
   const denied = await permission(s.copy.source, 'read', 'original');
   if (denied) toast(denied); else copyTask((task) => bringUpToDate(s, task));
 }
+/* Lo recuperado sale sin cifrar: no puede acabar en una copia cifrada, que suele estar en la nube. */
+async function goodToRecover(into, s) {
+  try {
+    for (const dest of [s.copy.dest, ...(await rememberedCopies()).map((r) => r.dest)]) {
+      if (await dest.resolve(into)) { await ask('Ahí no', [el('p', { text: '«' + dest.name + '» es una copia cifrada, y lo que recuperes sale sin cifrar. Si la carpeta se sube a la nube, se subiría a la vista de cualquiera que entre en tu cuenta. Elige otra, por ejemplo una de Descargas.' })], [{ label: 'Entendido', value: null, main: true }]); return false; }
+    }
+    if (await into.resolve(s.copy.dest)) {
+      return await ask('¿Se sube esa carpeta a la nube?', [el('p', { text: 'Dentro de «' + into.name + '» está la copia cifrada. Si es una carpeta de Google Drive o parecida, lo que recuperes se subirá también, sin cifrar.' })], [{ label: 'Elegir otra', value: null, main: true }, { label: 'No se sube, seguir', value: 'ok' }]) === 'ok';
+    }
+  } catch (e) { /* si no se puede mirar, se deja a quien la ha elegido */ }
+  return true;
+}
 /* Recupera en una carpeta nueva, dentro de la que se elija: así no se mezcla con lo que haya. */
 async function recover(s, paths) {
   const into = await pickFolder('recuperar', 'readwrite');
-  if (!into) return;
+  if (!into || !(await goodToRecover(into, s))) return;
   copyTask(async (task) => {
+    if (s.look) s.look.picked = null;
     const name = await freeName(into, safePart(s.copy.name));
     const failed = await s.copy.all(task, await into.getDirectoryHandle(name, { create: true }), paths);
     s.checked = failed.length ? failed : null;
@@ -4504,6 +4577,53 @@ async function changeCopyKey(s) {
     });
     return;
   }
+}
+/* Eliminar ficheros. Si siguen en la carpeta original hay que borrarlos también de ella: si no, volverían a copiarse. */
+async function removeFiles(s, paths) {
+  const c = s.copy;
+  const still = [];
+  const changed = [];
+  try {
+    if (c.source) {
+      const denied = await permission(c.source, 'read', 'original');
+      if (denied) { toast(denied); return; }
+      for (const path of paths) {
+        const file = await fileAt(c.source, path).catch((e) => { if (e.name === 'NotFoundError' || e.name === 'TypeMismatchError') return null; throw e; });
+        const f = c.files.get(path);
+        if (!file) continue;
+        still.push(path);
+        if (file.size !== f.size || ![f.mtime, f.seen].includes(file.lastModified)) changed.push(path);
+      }
+    }
+  } catch (e) { toast(explain(e)); return; }
+  const one = paths.length === 1;
+  const lo = one ? 'lo' : 'los';
+  const borrar = one ? 'Se borrará' : 'Se borrarán';
+  const what = one ? '«' + baseName(paths[0]) + '»' : nf(paths.length, 0) + ' ficheros: ' + someNames(paths);
+  const versions = c.old.filter((f) => paths.includes(f.path)).length;
+  const body = [el('p', { text: what + '.' }),
+    el('p', { text: still.length ? borrar + ' de la copia y también de tu carpeta «' + c.source.name + '», sin pasar por la papelera.' + (still.length < paths.length ? ' En tu carpeta ' + (still.length === 1 ? 'queda uno' : 'quedan ' + nf(still.length, 0)) + '; los demás ya solo están en la copia.' : '')
+      : c.source ? 'En tu carpeta ya no ' + (one ? 'está' : 'están') + ': si no ' + lo + ' tienes en otro sitio, ' + lo + ' perderás.' : borrar + ' de la copia. ' + (one ? 'Si sigue en tu carpeta original, volverá' : 'Los que sigan en tu carpeta original volverán') + ' cuando la actualices.' }),
+    changed.length ? el('p', { class: 'ojo', text: (one ? 'Lo has cambiado' : 'Has cambiado ' + someNames(changed)) + ' desde la última copia, y esos cambios no están en ningún otro sitio.' }) : '',
+    versions ? el('p', { text: versions === 1 ? 'Se borrará también su versión anterior.' : 'Se borrarán también sus ' + nf(versions, 0) + ' versiones anteriores.' }) : '',
+    still.length ? el('p', { class: 'ayuda', text: '¿Quieres conservar ' + (one ? 'el original' : 'los originales') + '? Sáca' + lo + ' antes de «' + c.source.name + '». Si ' + (one ? 'se queda' : 'se quedan') + ' ahí, Cipher ' + lo + ' volvería a copiar.' }) : ''];
+  if (await ask(one ? '¿Eliminarlo?' : '¿Eliminarlos?', body, [{ label: one ? 'Dejarlo' : 'Dejarlos', value: null, main: true }, { label: still.length ? 'Eliminar' + lo + ' de los dos sitios' : 'Eliminar' + lo, value: 'ok' }]) !== 'ok') return;
+  if (still.length) {
+    const denied = await permission(c.source, 'readwrite', 'original');
+    if (denied) { toast(denied); return; }
+  }
+  let failed = null;
+  const erase = () => c.alone(async () => { // primero el original: si no se deja borrar, la copia se queda como está
+    const out = new Set(paths);
+    for (const path of still) try { await eraseAt(c.source, path); } catch (e) { out.delete(path); failed = e; }
+    if (out.size) await c.remove([...out]);
+    if (s.gone) for (const path of out) s.gone.delete(path);
+    if (s.look) s.look.picked = null;
+    toast(failed ? 'No se ha podido eliminar todo. ' + explain(failed) : 'Eliminado. Si la copia está en la nube, puede quedar un tiempo en su papelera, cifrado.');
+  });
+  if (paths.length > 100) await copyTask((task) => { task.show.phase('Eliminando', plural(paths.length, 'fichero', 'ficheros')); return erase(); });
+  else try { await erase(); } catch (e) { toast(explain(e)); }
+  if (S.copy === s && current === 'copias') { s.report = null; repaintCopy(); }
 }
 /* Borrar cosas de la copia: siempre preguntando. */
 async function eraseFrom(s, question, text, yes, work) {
@@ -4607,8 +4727,9 @@ function renderCopy(quietly) {
 }
 const missingEnc = (s, path) => { const f = s.copy.files.get(path); return !!f && !s.copy.there.has(f.file); };
 
+const hasEnc = (s, f) => !s.loose || !!(s.copy.given && s.copy.given.has(f.enc)); // en el índice suelto, solo lo que se haya elegido
 function fileButtons(f, name, s, see) {
-  if (s.loose) return el('button', { type: 'button', class: 'redondo', 'aria-label': 'Copiar el nombre que tiene ' + name + ' en la copia', title: 'Copiar su nombre en la copia', onclick: () => copy(baseName(f.enc)) }, icon('copiar'));
+  if (!hasEnc(s, f)) return el('button', { type: 'button', class: 'redondo', 'aria-label': 'Copiar el nombre que tiene ' + name + ' en la copia', title: 'Copiar su nombre en la copia', onclick: () => copy(baseName(f.enc)) }, icon('copiar'));
   return [see && previewKind(f.name, f.size) ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Ver ' + name, title: 'Ver sin guardar', onclick: see }, icon('ver')) : null,
     el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar ' + name, title: 'Guardar', onclick: () => { for (const d of $$('#ventana[open]')) d.close(); saveOne(f, s); } }, icon('guardar'))];
 }
@@ -4624,40 +4745,63 @@ function printCopySheet(s) {
   try { printSheet(); } finally { S.result = null; }
 }
 
-/* ---------- El índice abierto suelto, sin la carpeta (en el móvil) ---------- */
-async function showIndex(p) {
+/* ---------- El índice abierto suelto, sin la carpeta (en el móvil) ----------
+ * Se ve la lista de todo. De los .enc que se elijan, además, las miniaturas y lo que llevan. No se leen hasta que hacen
+ * falta: si están en la nube, el teléfono los descarga en ese momento. */
+async function showIndex(p, files) {
   const copy = FolderCopy.parse(await (await entryBlob(S.session.motor, p.sid, 0)).text());
-  S.session.index = { copy, loose: true, files: [] };
+  S.session.index = { copy, loose: true, files: [], motor: new Motor(true) };
   renderIndex();
+  if (files && files.length) await giveFiles(files);
 }
+function closeIndex(s) { if (s.index) { dropThumbs(s.index); s.index.motor.close(); s.index.copy.wipe(); s.index = null; } }
 function renderIndex() {
   const s = S.session.index;
+  const some = s.copy.given && s.copy.given.size;
+  s.explorer = explorer(s);
   const main = el('div', { class: 'principal resultado' }, el('div', null, el('h2', { id: 't-resultado', tabindex: '-1', text: 'Copia de ' + s.copy.name }),
-    el('p', { class: 'entrada', text: 'Esto es el índice: dice cómo se llama cada fichero en la copia. Busca el que quieras, copia su nombre, descárgalo y ábrelo aquí mismo sin volver a escribir la clave.' })),
-  button('Abrir uno descargado', () => $('#entrada-copia').click(), { class: 'b principal-b', icon: 'fichero' }), explorer(s).node, block(button('Cerrar y borrar de la pantalla', () => startOver(), null)));
+    el('p', { class: 'entrada', text: plural(s.copy.files.size, 'fichero', 'ficheros') + (s.copy.updated ? '. Actualizada el ' + dateTime(s.copy.updated) + '.' : '.') + (some ? '' : ' Esto es solo el índice. Para ver lo que hay dentro, elige también los ficheros: puedes marcar varios a la vez.') })),
+  button(some ? 'Elegir más ficheros' : 'Elegir ficheros de la copia', () => $('#entrada-copia').click(), { class: some ? 'b' : 'b principal-b', icon: 'fichero' }), s.explorer.node, block(button('Cerrar y borrar de la pantalla', () => startOver(), null)));
   $('#v-resultado').replaceChildren(main, receipt(s.copy.id, null, 'La matrícula de esta copia, en dibujo.'));
   show('resultado');
   focusTitle('t-resultado');
 }
-async function openFromIndex(files) {
-  const s = S.session;
-  if (!s || !s.index) return;
-  const packages = [];
-  const failed = [];
+/* Los .enc elegidos. Se reconocen por el nombre; si no, porque se han renombrado o hay dos iguales, abriéndolos. */
+async function giveFiles(files) {
+  const s = S.session && S.session.index;
+  if (!s) return;
+  const c = s.copy;
+  c.given = c.given || new Map();
+  const all = [...[...c.files].map(([path, f]) => Object.assign({ path }, f)), ...c.old];
+  const named = new Map();
+  for (const f of all) named.set(baseName(f.file), named.has(baseName(f.file)) ? null : f);
+  const found = [];
+  let error = null;
+  let n = 0;
   for (const file of files) {
-    const item = { path: file.name, file };
-    try {
-      const p = await s.motor.call('open', { source: file, creds: { masters: s.index.copy.masters } });
-      await s.motor.call('verify', { sid: p.sid });
-      packages.push(Object.assign(p, { item, notes: [], key: '', verified: true }));
-    } catch (e) { failed.push({ item, error: e.code === 'BAD_KEY' ? new C.CipherError('NOT_THIS_COPY') : e }); }
+    if (file.name === INDEX) continue;
+    let f = named.get(file.name);
+    if (!f) try {
+      if (++n === 20) toast('Mirando qué es cada fichero…');
+      const p = await s.motor.call('open', { source: file, creds: { masters: c.masters } });
+      await s.motor.call('close', { sid: p.sid });
+      const [e] = p.entries;
+      f = all.find((x) => x.path === e.name && x.size === e.size && x.mtime === e.mtime);
+      if (!f) throw new C.CipherError('NOT_THIS_COPY');
+    } catch (e) { if (e.code === 'ABORTED') return; error = e.code === 'BAD_KEY' ? new C.CipherError('NOT_THIS_COPY') : e; continue; }
+    c.given.set(f.file, file);
+    found.push(f);
   }
-  if (!packages.length) { toast(failed[0].error.message); return; }
-  s.packages = packages;
-  s.failed = failed;
-  renderOpened();
+  if (!found.length) { if (error) toast(error.message); return; }
+  s.look = Object.assign({}, s.look, { have: c.given.size < all.length, folder: '', query: '', kind: '', date: '', view: '', places: new Map() });
+  renderIndex();
+  if (error) toast('Alguno no se ha podido usar. ' + error.message);
+  const i = found.length === 1 ? s.files.findIndex((f) => f.enc === found[0].file) : -1;
+  if (i >= 0 && previewKind(s.files[i].name, s.files[i].size)) preview(i, s);
 }
 /* ---------- Lo que hay en la copia: carpetas, miniaturas y buscador ----------
+ * Sirve para una copia con su carpeta, para el índice suelto (s.loose) y para lo que haya en un cifrado abierto (s.session,
+ * con la lista en s.entries).
  * s.look recuerda cómo se está mirando, para que siga igual al actualizar la copia o al volver a esta pantalla.
  * Los nombres salen del índice, ya descifrado. Las miniaturas, de los ficheros: se descifra el que se ve en pantalla y,
  * en cuanto está la miniatura, se suelta. */
@@ -4677,6 +4821,7 @@ const ORDERS = {
   grandes: ['Más grandes', (a, b) => b.size - a.size || a.n - b.n],
 };
 const BATCH = 120; // cuántos se ponen de golpe. Los siguientes, al ir bajando
+const KEEP = matchMedia('(pointer: coarse)').matches ? 100 : 300; // miniaturas que se guardan
 const THUMB = 320; // píxeles de lado
 const THUMB_FROM = 4e7; // de un fichero mayor no se hace miniatura: habría que descifrarlo entero
 const monthYear = (ms) => { const t = new Date(ms).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
@@ -4711,8 +4856,8 @@ async function squareOf(blob, kind) {
 }
 /* Las miniaturas: tres a la vez, primero las que se están viendo, y guardando solo las últimas. */
 class Thumbs {
-  constructor(copy) { Object.assign(this, { copy, made: new Map(), wanted: new Map(), motors: new Set(), idle: [], running: 0 }); }
-  static key(f) { return f.enc + '|' + f.size + '|' + f.mtime; }
+  constructor(s) { Object.assign(this, { s, made: new Map(), wanted: new Map(), motors: new Set(), idle: [], running: 0 }); }
+  static key(f) { return (f.enc || f.sid + '-' + f.index) + '|' + f.size + '|' + f.mtime; }
   static possible(f) { const pv = f.size > 0 && f.size <= THUMB_FROM && previewKind(f.name, f.size); return pv && (pv.kind === 'imagen' || pv.kind === 'video') ? pv : null; }
   want(f, place) {
     const k = Thumbs.key(f);
@@ -4726,26 +4871,27 @@ class Thumbs {
   leave(f) { this.wanted.delete(Thumbs.key(f)); }
   pump() { while (this.running < 3 && this.wanted.size && !this.closed) { this.running++; this.lane().finally(() => { this.running--; }); } }
   async lane() {
-    const motor = this.idle.pop() || new Motor(true);
-    this.motors.add(motor);
+    const { copy, session } = this.s;
+    const motor = session ? session.motor : this.idle.pop() || new Motor(true);
+    if (!session) this.motors.add(motor);
     while (this.wanted.size && !this.closed) {
       const [k, { f, place }] = this.wanted.entries().next().value;
       this.wanted.delete(k);
       let cv = null;
       try {
         const pv = Thumbs.possible(f);
-        cv = await squareOf(await reading({ copy: this.copy, motor }, { name: f.name, enc: f.enc, size: f.size, mtime: f.mtime }, (sid, i) => entryBlob(motor, sid, i, pv.type)), pv.kind);
+        cv = await squareOf(await reading(session || { copy, motor }, f, (sid, i) => entryBlob(motor, sid, i, pv.type)), pv.kind);
       } catch (e) { /* se queda el dibujo de su tipo */ }
       if (this.closed) { if (cv) cv.width = 0; break; }
       this.made.set(k, cv);
       if (cv) place(cv);
       for (const [old, c] of this.made) { // lo que hace rato que no se ve
-        if (this.made.size <= 300) break;
+        if (this.made.size <= KEEP) break;
         this.made.delete(old);
         if (c) { c.remove(); c.width = 0; }
       }
     }
-    if (!this.closed) this.idle.push(motor);
+    if (!this.closed && !session) this.idle.push(motor);
   }
   end() {
     this.closed = true;
@@ -4759,8 +4905,10 @@ function dropThumbs(s) { if (s.thumbs) s.thumbs.end(); s.thumbs = null; }
 
 /* El bloque entero. `refresh` lo pone al día sin tocar lo que se esté escribiendo o eligiendo arriba. */
 function explorer(s) {
-  const look = s.look = s.look || { folder: '', query: '', kind: '', date: '', month: '', from: '', to: '', order: 'nombre', view: '', places: new Map() };
+  const look = s.look = s.look || { folder: '', query: '', kind: '', date: '', month: '', from: '', to: '', order: 'nombre', view: '', have: false, picked: null, places: new Map() };
   const c = s.copy;
+  const reader = s.session || s; // de dónde se leen los ficheros
+  const own = !s.loose && !s.session; // con la carpeta: se puede recuperar y eliminar
   let all = [];
   let versions = new Map();
   let shown = 0;
@@ -4778,9 +4926,11 @@ function explorer(s) {
   const actions = el('div', { class: 'fila' });
   const list = el('ul', { class: 'lista' });
   const mode = (v, label) => button(label, () => { look.view = v; look.places.clear(); fill(); }, { class: 'b chico', icon: v });
-  const views = s.loose ? null : el('div', { class: 'vistas', role: 'group', 'aria-label': 'Cómo verlo' }, mode('mosaico', 'Miniaturas'), mode('lista', 'Lista'));
+  const pick = own ? button('Elegir varios', () => { look.picked = look.picked ? null : new Set(); fill(); }, { class: 'b chico', icon: 'bien' }) : null;
+  const picks = el('div', { class: 'elegidos', role: 'status' });
+  const views = el('div', { class: 'vistas', role: 'group', 'aria-label': 'Cómo verlo' }, mode('mosaico', 'Miniaturas'), mode('lista', 'Lista'));
 
-  const filtering = () => !!(look.query.trim() || look.kind || look.date);
+  const filtering = () => !!(look.query.trim() || look.kind || look.date || look.have);
   const placeKey = () => look.folder + (filtering() ? '?' : ''); // para volver a cada carpeta por donde se iba
   const limits = () => { // las fechas elegidas, en milisegundos
     if (!look.date) return null;
@@ -4794,9 +4944,11 @@ function explorer(s) {
   function read() {
     versions = new Map();
     for (const f of c.old) versions.set(f.path, (versions.get(f.path) || 0) + 1);
-    all = [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, group: groupOf(name) })).sort((a, b) => byName.compare(a.name, b.name));
+    all = (s.entries ? s.entries.map((f) => Object.assign({}, f, { group: groupOf(f.name) })) : [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, group: groupOf(name) }))).sort((a, b) => byName.compare(a.name, b.name));
     all.forEach((f, i) => { const d = new Date(f.mtime); Object.assign(f, { n: i, year: d.getFullYear(), month: d.getMonth() }); });
-    if (!look.view) look.view = !s.loose && all.filter((f) => f.group === 'foto').length > all.length / 3 ? 'mosaico' : 'lista';
+    if (look.picked) for (const p of look.picked) if (!c.files.has(p)) look.picked.delete(p);
+    const ready = all.filter((f) => hasEnc(s, f));
+    if (!look.view) look.view = ready.filter((f) => f.group === 'foto').length > ready.length / 3 ? 'mosaico' : 'lista';
     while (look.folder && !all.some((f) => f.name.startsWith(look.folder))) look.folder = look.folder.slice(0, look.folder.lastIndexOf('/', look.folder.length - 2) + 1); // ya no está
   }
   function go(folder) {
@@ -4819,7 +4971,7 @@ function explorer(s) {
   const more = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) add(BATCH); }, { root: list, rootMargin: '900px' });
   const picture = (f) => { // el dibujo de su tipo, y encima la miniatura cuando esté
     const box = el('span', { class: 'hueco', 'data-tipo': f.group }, icon(GROUPS[f.group][1]), el('small', { text: extension(f.name).toUpperCase() }));
-    if (!s.loose && look.view === 'mosaico' && Thumbs.possible(f)) { box.file = f; seen.observe(box); }
+    if (hasEnc(s, f) && look.view === 'mosaico' && Thumbs.possible(f)) { box.file = f; seen.observe(box); }
     return box;
   };
   const clock = (f, name) => {
@@ -4828,20 +4980,54 @@ function explorer(s) {
   };
   const folderItem = (d) => {
     const text = [el('span', { text: d.name.replace(HIDDEN, ''), title: d.path.slice(0, -1) }), el('small', { text: plural(d.count, 'fichero', 'ficheros') + (look.view === 'lista' ? ', ' + bytes(d.size) : '') })];
-    return el('li', { class: 'carpeta' }, el('button', { type: 'button', class: 'abre', 'data-ruta': d.path, onclick: () => go(d.path) }, look.view === 'lista' ? icon('carpeta') : el('span', { class: 'hueco' }, icon('carpeta')), el('span', { class: 'nombre' }, text)));
+    let mark = null;
+    if (look.picked) {
+      const inside = all.filter((f) => f.name.startsWith(d.path));
+      const n = inside.filter((f) => look.picked.has(f.name)).length;
+      mark = el('input', { type: 'checkbox', class: 'marca', 'aria-label': 'Elegir la carpeta ' + d.name });
+      mark.checked = n === inside.length;
+      mark.indeterminate = n > 0 && n < inside.length;
+      mark.onchange = () => { for (const f of inside) if (mark.checked) look.picked.add(f.name); else look.picked.delete(f.name); paintPicks(); };
+    }
+    return el('li', { class: 'carpeta' }, mark, el('button', { type: 'button', class: 'abre', 'data-ruta': d.path, onclick: () => go(d.path) }, look.view === 'lista' ? icon('carpeta') : el('span', { class: 'hueco' }, icon('carpeta')), el('span', { class: 'nombre' }, text)));
   };
   const fileItem = (f, i) => {
     const cut = f.name.lastIndexOf('/');
     const name = baseName(f.name).replace(HIDDEN, '');
     const gone = s.gone && s.gone.has(f.name);
-    if (look.view === 'mosaico') {
-      const see = previewKind(f.name, f.size);
-      return el('li', null, see ? el('button', { type: 'button', class: 'abre', 'aria-label': 'Ver ' + name, title: f.name, onclick: () => preview(i, s) }, picture(f)) : el('span', { class: 'abre', title: f.name }, picture(f)),
-        el('div', { class: 'rotulo' }, el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), el('small', { text: gone ? 'Solo en la copia' : bytes(f.size) })), clock(f, name), fileButtons(f, name, s, null)));
+    const warn = s.session && PROGRAMS.has(extension(f.name)); // en una copia son de uno mismo
+    const risky = 'Puede ejecutar programas. Ábrelo solo si te fías de quien lo manda.';
+    if (look.picked) {
+      const mark = el('input', { type: 'checkbox', class: 'marca' });
+      mark.checked = look.picked.has(f.name);
+      mark.onchange = () => { if (mark.checked) look.picked.add(f.name); else look.picked.delete(f.name); paintPicks(); };
+      const text = el('span', { class: 'nombre' }, el('span', { text: name, title: f.name }), el('small', { text: look.view === 'mosaico' ? bytes(f.size) : cut > 0 && filtering() ? f.name.slice(0, cut) : dateTime(f.mtime) }));
+      return el('li', { class: 'elige' }, el('label', { class: 'abre' }, mark, look.view === 'mosaico' ? picture(f) : icon(GROUPS[f.group][1]), text, look.view === 'mosaico' ? null : el('span', { class: 'cuanto', text: bytes(f.size) })));
     }
-    return el('li', null, el('span', null, icon(GROUPS[f.group][1])), el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), el('small', { text: s.loose ? baseName(f.enc) : (cut > 0 && filtering() ? f.name.slice(0, cut) : dateTime(f.mtime)) + (gone ? '. Ya solo está en la copia' : '') })), el('span', { class: 'cuanto', text: bytes(f.size) }),
-      clock(f, name), fileButtons(f, name, s, () => preview(i, s)));
+    if (look.view === 'mosaico') {
+      const see = hasEnc(s, f) && previewKind(f.name, f.size);
+      return el('li', null, see ? el('button', { type: 'button', class: 'abre', 'aria-label': 'Ver ' + name, title: f.name, onclick: () => preview(i, reader, s.files) }, picture(f)) : el('span', { class: 'abre', title: f.name }, picture(f)),
+        el('div', { class: 'rotulo' }, el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', title: risky, text: 'Puede ejecutar programas' }) : el('small', { text: s.loose && !hasEnc(s, f) ? 'Sin elegir' : gone ? 'Solo en la copia' : bytes(f.size) })), clock(f, name), fileButtons(f, name, reader, null)));
+    }
+    return el('li', null, el('span', { class: warn ? 'ojo' : '' }, icon(warn ? 'aviso' : GROUPS[f.group][1])), el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', text: risky }) : el('small', { text: s.loose && !hasEnc(s, f) ? baseName(f.enc) : (cut > 0 && filtering() ? f.name.slice(0, cut) : dateTime(f.mtime)) + (gone ? '. Ya solo está en la copia' : '') })), el('span', { class: 'cuanto', text: bytes(f.size) }),
+      clock(f, name), fileButtons(f, name, reader, () => preview(i, reader, s.files)),
+      own ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Eliminar ' + name, title: 'Eliminar', onclick: () => removeFiles(s, [f.name]) }, icon('papelera')) : null);
   };
+  let match = []; // lo que cumple los filtros, también lo que hay dentro de las carpetas
+  function paintPicks() {
+    picks.hidden = !look.picked;
+    if (pick) pick.setAttribute('aria-pressed', String(!!look.picked));
+    if (!look.picked) { picks.replaceChildren(); return; }
+    const names = [...look.picked];
+    const total = names.reduce((a, p) => a + c.files.get(p).size, 0);
+    const every = match.length && match.every((f) => look.picked.has(f.name));
+    const again = picks.contains(document.activeElement) && document.activeElement.textContent;
+    picks.replaceChildren(el('b', { text: names.length ? plural(names.length, 'elegido', 'elegidos') + ' (' + bytes(total) + ')' : 'Marca los que quieras' }),
+      match.length ? button(every ? 'Quitar estos' : 'Elegir ' + (match.length === 1 ? 'el que hay' : 'los ' + nf(match.length, 0)), () => { for (const f of match) if (every) look.picked.delete(f.name); else look.picked.add(f.name); fill(); }, { class: 'b chico' }) : '',
+      names.length ? button('Recuperar', () => recover(s, names), { class: 'b chico', icon: 'guardar' }) : '', names.length ? button('Eliminar', () => removeFiles(s, names), { class: 'b chico', icon: 'papelera' }) : '',
+      button('Terminar', () => { look.picked = null; fill(); pick.focus(); }, { class: 'b chico' }));
+    if (again) { const same = $$('button', picks).find((b) => b.textContent === again) || $('button', picks); same.focus(); }
+  }
   function add(n) { // los siguientes. Por fechas, con el mes delante
     const months = look.order === 'recientes' || look.order === 'antiguos';
     const out = [];
@@ -4876,12 +5062,15 @@ function explorer(s) {
     }
     order.value = look.order;
     list.classList.toggle('mosaico', look.view === 'mosaico');
-    if (views) [...views.children].forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (look.view === 'mosaico'))));
+    list.classList.toggle('eligiendo', !!look.picked);
+    views.hidden = !!(s.loose && !c.given);
+    [...views.children].forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (look.view === 'mosaico'))));
 
     // --- lo que cumple
     const words = strip(look.query).split(/\s+/).filter(Boolean);
     const range = limits();
     const found = inside.filter((f) => {
+      if (look.have && !hasEnc(s, f)) return false;
       if (range && !(f.mtime >= range[0] && f.mtime < range[1])) return false;
       if (!words.length) return true;
       f.plain = f.plain || strip(f.name);
@@ -4890,9 +5079,11 @@ function explorer(s) {
     const totals = {};
     for (const f of found) totals[f.group] = (totals[f.group] || 0) + 1;
     const present = Object.keys(GROUPS).filter((g) => totals[g] || look.kind === g);
-    kinds.hidden = present.length < 2 && !look.kind;
-    kinds.replaceChildren(...[['', 'Todo', found.length], ...present.map((g) => [g, GROUPS[g][0], totals[g] || 0])].map(([g, label, n]) => el('button', { type: 'button', class: 'b chico', 'aria-pressed': String(look.kind === g), onclick: (e) => { const again = document.activeElement === e.currentTarget; look.kind = g; fill(); if (again) $('[aria-pressed=true]', kinds).focus(); } }, el('span', { text: label }), el('small', { text: nf(n, 0) }))));
-    const match = look.kind ? found.filter((f) => f.group === look.kind) : found;
+    const chosen = s.loose && c.given ? all.filter((f) => hasEnc(s, f)).length : 0;
+    kinds.hidden = present.length < 2 && !look.kind && !chosen;
+    const have = el('button', { type: 'button', class: 'b chico', 'aria-pressed': String(look.have), onclick: (e) => { const again = document.activeElement === e.currentTarget; look.have = !look.have; fill(); if (again) kinds.firstChild.focus(); } }, icon('bien'), el('span', { text: 'Los elegidos' }), el('small', { text: nf(chosen, 0) }));
+    kinds.replaceChildren(...(chosen ? [have] : []), ...[['', 'Todo', found.length], ...present.map((g) => [g, GROUPS[g][0], totals[g] || 0])].map(([g, label, n]) => el('button', { type: 'button', class: 'b chico', 'aria-pressed': String(look.kind === g), onclick: (e) => { const again = document.activeElement === e.currentTarget; look.kind = g; fill(); if (again) $$('[aria-pressed=true]', kinds).pop().focus(); } }, el('span', { text: label }), el('small', { text: nf(n, 0) }))));
+    match = look.kind ? found.filter((f) => f.group === look.kind) : found;
 
     // --- sin buscar nada, lo de esta carpeta; buscando, también lo de las de dentro
     const folders = new Map();
@@ -4917,13 +5108,14 @@ function explorer(s) {
     count.textContent = filtering() ? (match.length ? plural(match.length, 'fichero encontrado', 'ficheros encontrados') + ' (' + bytes(match.reduce((a, f) => a + f.size, 0)) + ')' : 'No hay nada así') + (look.folder ? ' en «' + parts[parts.length - 1] + '».' : '.')
       : !all.length ? 'Todavía no hay nada.' : (folders.size ? plural(folders.size, 'carpeta', 'carpetas') : '') + some + (s.files.length ? plural(s.files.length, 'fichero', 'ficheros') : '') + '.';
     actions.replaceChildren(...[
-      filtering() ? button('Quitar los filtros', () => { Object.assign(look, { query: '', kind: '', date: '', month: '', from: '', to: '' }); search.value = from.value = to.value = ''; fill(); search.focus(); }, { class: 'b chico' }) : null,
+      filtering() ? button('Quitar los filtros', () => { Object.assign(look, { query: '', kind: '', have: false, date: '', month: '', from: '', to: '' }); search.value = from.value = to.value = ''; fill(); search.focus(); }, { class: 'b chico' }) : null,
       filtering() && look.folder ? button('Buscar en toda la copia', () => { look.folder = ''; fill(); search.focus(); }, { class: 'b chico' }) : null,
-      !s.loose && match.length && match.length < all.length ? button(filtering() ? (match.length === 1 ? 'Recuperarlo' : 'Recuperarlos') : 'Recuperar esta carpeta', () => recover(s, match.map((f) => f.name)), { class: 'b chico', icon: 'guardar' }) : null].filter(Boolean));
-    actions.hidden = !actions.children.length;
+      own && match.length && match.length < all.length ? button(filtering() ? (match.length === 1 ? 'Recuperarlo' : 'Recuperarlos') : 'Recuperar esta carpeta', () => recover(s, match.map((f) => f.name)), { class: 'b chico', icon: 'guardar' }) : null].filter(Boolean));
+    actions.hidden = !actions.children.length || !!look.picked;
+    paintPicks();
 
     // --- y la lista
-    if (!s.loose) s.thumbs = s.thumbs || new Thumbs(c);
+    if (!s.loose || c.given) s.thumbs = s.thumbs || new Thumbs(s);
     if (s.thumbs) s.thumbs.wanted.clear();
     seen.disconnect();
     more.disconnect();
@@ -4947,8 +5139,8 @@ function explorer(s) {
   to.value = look.to;
 
   read();
-  const node = el('section', { class: 'bloque explorador resultado' }, el('div', { class: 'fila entre' }, el('h3', { text: 'Lo que hay en la copia' }), views),
-    all.length ? el('div', { class: 'buscador' }, search, date, month, order) : null, all.length ? between : null, kinds, crumbs, count, list, actions);
+  const node = el('section', { class: 'bloque explorador resultado' }, el('div', { class: 'fila entre' }, el('h3', { text: s.session ? plural(all.length, 'fichero', 'ficheros') + ', ' + bytes(all.reduce((a, f) => a + f.size, 0)) : 'Lo que hay en la copia' }), el('div', { class: 'fila' }, all.length ? pick : null, views)),
+    all.length ? el('div', { class: 'buscador' }, search, date, month, order) : null, all.length ? between : null, kinds, crumbs, count, picks, list, actions);
   if (!all.length) kinds.hidden = true;
   fill();
   return { node, refresh() { read(); fill(); }, restore() { const was = look.places.get(look.at); if (was) list.scrollTop = was.top; } };
@@ -5089,13 +5281,14 @@ function note(text) {
   $('#nota').replaceChildren(text ? el('div', { class: 'aviso suave' }, el('p', { text })) : '');
 }
 function closeSession() {
-  if (S.session) { S.session.motor.close(); S.session = null; }
+  if (S.session) { closeIndex(S.session); if (S.session.browser) dropThumbs(S.session.browser); S.session.motor.close(); S.session = null; }
   S.result = null;
   $('#v-resultado').replaceChildren();
   for (const d of $$('dialog[open]')) d.close();
 }
 function clearForm() {
   S.items = [];
+  S.given = [];
   S.wrap = S.onlySealed = false;
   S.phrase = null;
   S.name = '';
@@ -5176,9 +5369,9 @@ $('#elegir-carpeta').onclick = () => $('#entrada-carpeta').click();
 pick($('#entrada-ficheros'), (f) => addFiles(f.map((file) => ({ file }))));
 pick($('#entrada-carpeta'), (f) => addFiles(f.map((file) => ({ file, path: file.webkitRelativePath }))));
 pick($('#entrada-llave'), (f) => setKeyfile(f[0]));
-pick($('#entrada-copia'), (f) => openFromIndex(f));
+pick($('#entrada-copia'), giveFiles);
 pick($('#entrada-buzon'), (f) => { if (S.pickingBox) { S.pickingBox = false; askMailbox(f[0], f[0].name.replace(/^Buzón de |\.enc$/g, '')); } else { S.mailboxFile = f[0]; S.mailboxName = ''; render(); } });
-ui.vaciar.onclick = () => { S.items = []; ui.texto.value = ''; S.wrap = S.onlySealed = false; showError(null); render(); };
+ui.vaciar.onclick = () => { S.items = []; S.given = []; ui.texto.value = ''; S.wrap = S.onlySealed = false; showError(null); render(); };
 ui.reparto.onchange = () => render();
 
 let drag = 0;

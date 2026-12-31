@@ -243,8 +243,14 @@ class FolderCopy {
   }
 
   /* Abre el .enc de un fichero y comprueba que es el suyo: ni otro cambiado de sitio ni una versión antigua. */
+  /* Un .enc. Sin la carpeta (en el móvil) solo están los que se han elegido: `given`, .enc -> File */
+  async enc(name) {
+    if (this.dest) return fileAt(this.dest, name);
+    if (!this.given || !this.given.has(name)) throw new DOMException('', 'NotFoundError');
+    return this.given.get(name);
+  }
   async open(motor, path, f) {
-    const p = await motor.call('open', { source: await fileAt(this.dest, f.file), creds: { masters: this.masters } });
+    const p = await motor.call('open', { source: await this.enc(f.file), creds: { masters: this.masters } });
     const [e] = p.entries;
     if (p.entries.length !== 1 || e.name !== path || e.size !== f.size || e.mtime !== f.mtime) { await motor.call('close', { sid: p.sid }); throw new C.CipherError('DAMAGED'); }
     return p;

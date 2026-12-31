@@ -53,8 +53,10 @@ En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dej
 - La carpeta original se queda como está, sin cifrar. No la pongas dentro de la que se sube a la nube.
 - **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
 - **Se ve sin sacarlo.** Fotos en miniatura, carpetas y un buscador por nombre, tipo y fecha. Se descifra en memoria solo lo que miras.
-- Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta o abre `indice.enc` desde el móvil: dice cómo se llama cada uno.
+- Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta.
+- **En el móvil también se ve.** Elige a la vez `indice.enc` y los ficheros de la copia, desde la propia aplicación.
 - Puedes tener varias copias, cambiarles la clave y mover las carpetas de sitio.
+- Lo que elimines se borra también de tu carpeta original, siempre preguntando.
 - Hacer copias necesita Chrome o Edge en un ordenador. Abrirlas, no.
 - Los accesos directos de Windows no se copian: el navegador no deja leerlos.
 - El fichero descargado no recuerda tus copias; la web y la aplicación instalada, sí. [Por qué](docs/SEGURIDAD.md#la-web-o-el-fichero).

@@ -1,5 +1,32 @@
 # Cambios
 
+## 2.4.0
+
+Eliminar ficheros desde Cipher y ver las fotos de una copia en el móvil. Las copias que ya tengas valen tal como están.
+
+### En una copia
+
+- **Eliminar.** Con la papelera de cada fichero, o desde el visor. Si sigue en tu carpeta, se borra de los dos sitios, porque si no volvería a copiarse. Antes pregunta, y avisa si es lo último que te queda o si lo has cambiado desde la última copia.
+- **Elegir varios** para recuperarlos o eliminarlos de una vez, también carpetas enteras.
+- **No deja recuperar dentro de una copia cifrada**, donde acabarían en la nube sin cifrar. Si eliges la carpeta que la contiene, pregunta.
+
+### En el móvil
+
+- **Miniaturas y visor.** Elige a la vez «indice.enc» y los ficheros de la copia, por ejemplo desde Google Drive, y verás sus nombres, sus carpetas y las fotos en pequeño. Cada fichero se lee cuando hace falta.
+- **Instalar.** Un botón a la vista. En el iPhone explica los pasos.
+- En Android ya no ofrece hacer copias: si se corta una escritura, el fichero podría quedar a medias. Se hacen desde el ordenador.
+
+### Lo demás
+
+- Al abrir un cifrado con varias fotos, también salen en miniatura, con sus carpetas y el buscador.
+- Firefox y Safari, en el ordenador, abren una copia eligiendo su carpeta.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.3.0
 
 Ver lo que hay en una copia sin sacarlo de ella. Las copias que ya tengas valen tal como están.
