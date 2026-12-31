@@ -9,6 +9,7 @@ function show(view) {
   $('.menu').inert = view === 'proceso';
   $('#borrar-todo').hidden = view === 'proceso' || !anythingToWipe();
   scrollTo(0, 0);
+  if (view === 'copias' && S.copy && S.copy.explorer) S.copy.explorer.restore();
   for (const s of Seal.all) if (s.cv.isConnected && s.cv.offsetParent) s.draw();
 }
 const focusTitle = (id) => { const h = document.getElementById(id); if (h) h.focus({ preventScroll: true }); };

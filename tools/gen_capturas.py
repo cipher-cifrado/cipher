@@ -24,8 +24,27 @@ h1{position:absolute;left:72px;top:276px;width:600px;font-size:62px;line-height:
 FOLDERS = """(() => {
   const at = async (path) => { let d = await navigator.storage.getDirectory(); for (const x of path.split('/')) d = await d.getDirectoryHandle(x, { create: true }); return d; };
   window.showDirectoryPicker = (o) => at({ origen: 'Documentos', destino: 'Mi unidad' }[o.id]);
-  window.put = async (path, size) => { const i = path.lastIndexOf('/'); const w = await (await (await at(path.slice(0, i))).getFileHandle(path.slice(i + 1), { create: true })).createWritable(); await w.write(new Uint8Array(size)); await w.close(); };
+  window.put = async (path, size) => { const i = path.lastIndexOf('/'); const w = await (await (await at(path.slice(0, i))).getFileHandle(path.slice(i + 1), { create: true })).createWritable(); await w.write(typeof size === 'number' ? new Uint8Array(size) : size); await w.close(); };
 })()"""
+# Paisajes dibujados, para no usar fotos de nadie
+PHOTOS = """async () => {
+  let seed = 7;
+  const r = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let k = 0; k < 17; k++) {
+    const cv = new OffscreenCanvas(800, 600), g = cv.getContext('2d'), hue = r() * 360, sky = g.createLinearGradient(0, 0, 0, 420);
+    sky.addColorStop(0, `hsl(${hue} 55% 62%)`); sky.addColorStop(1, `hsl(${hue + 40} 70% 86%)`);
+    g.fillStyle = sky; g.fillRect(0, 0, 800, 600);
+    g.fillStyle = `hsl(${hue + 50} 95% 94%)`; g.beginPath(); g.arc(180 + r() * 440, 130 + r() * 90, 34 + r() * 22, 0, 7); g.fill();
+    for (let n = 0; n < 4; n++) {
+      const a = r() * 6, b = 1 + r() * 2.2, y0 = 300 + n * 75;
+      g.fillStyle = `hsl(${hue - 25 * n} ${38 - n * 4}% ${56 - n * 13}%)`; g.beginPath(); g.moveTo(0, 600);
+      for (let x = 0; x <= 800; x += 8) g.lineTo(x, y0 - 55 * Math.sin(x / 800 * b * 6 + a) - 16 * Math.sin(x / 60 + a * n));
+      g.lineTo(800, 600); g.fill();
+    }
+    await put(`Documentos/${k < 8 ? 'Asturias' : 'Cádiz'}/IMG_${2140 + k * 3}.jpg`, await cv.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
+  }
+  await put('Documentos/Contrato de alquiler.pdf', new Uint8Array(180000)); await put('Documentos/Seguro del coche.pdf', new Uint8Array(96000));
+}"""
 SEAL = "Uint8Array.from([18, 52, 86, 120, 9, 33, 71, 5, 200, 14, 90, 41, 77, 3, 160, 62])"  # siempre el mismo sello
 
 
@@ -96,6 +115,34 @@ with sync_playwright() as p:
         page.mouse.move(0, 0)
         time.sleep(0.4)
         save(page.screenshot(), "docs/capturas/copia%s.png" % tail, 256)
+        page.close()
+
+        page = b.new_page(viewport={"width": 1240, "height": 960}, device_scale_factor=1.5, color_scheme=scheme, locale="es-ES")
+        page.add_init_script(FOLDERS)
+        page.goto("http://127.0.0.1:%d/cipher.html" % server.server_port)
+        until(page, "() => document.querySelector('#autotest').textContent.startsWith('Comprobado')")
+        page.evaluate(PHOTOS)
+        page.click("[data-vista=copias]")
+        page.click("text=Qué proteger")
+        page.click("text=Dónde dejarla")
+        until(page, "() => !!(draft.source && draft.dest)")
+        page.fill("#clave-copia", "cascada-molino-rosa-tigre-humo")
+        page.fill("#clave-copia-2", "cascada-molino-rosa-tigre-humo")
+        page.click("text=Hacer la copia")
+        until(page, "() => !!S.copy && !S.task && !document.querySelector('#v-copias').hidden")
+        page.click(".vistas button:has-text('Miniaturas')")
+        page.click(".tipos button:has-text('Fotos')")
+        time.sleep(1)
+        page.evaluate("() => { const l = document.querySelector('.explorador .lista'); l.scrollTop = l.scrollHeight; }")
+        time.sleep(1)
+        until(page, "() => document.querySelectorAll('.hueco canvas').length >= 10 && !S.copy.thumbs.running")
+        # Otras fechas, solo para que se vea por meses. Con ellas ya no se abrirían, así que se aprovechan las miniaturas hechas
+        page.evaluate("""() => { const { made } = S.copy.thumbs, had = new Map(made); made.clear();
+          [...S.copy.copy.files.values()].sort((a, b) => a.mtime - b.mtime).forEach((f, i) => { const k = (m) => f.file + '|' + f.size + '|' + m, cv = had.get(k(f.mtime)); f.mtime = new Date(2026, i < 5 ? 11 : 7, 20 - i).getTime(); if (cv) made.set(k(f.mtime), cv); }); }""")
+        page.evaluate("() => { const o = document.querySelector('#busca-orden'); o.value = 'recientes'; o.onchange(); S.copy.explorer.refresh(); }")
+        page.evaluate("() => { document.activeElement.blur(); document.querySelector('.explorador').scrollIntoView(); }")
+        time.sleep(0.4)
+        save(page.screenshot(), "docs/capturas/galeria%s.png" % tail, 256)
         page.close()
     page = b.new_page(viewport={"width": 1200, "height": 630}, color_scheme="light")
     page.set_content(CARD.replace("%s", css))

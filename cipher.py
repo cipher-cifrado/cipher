@@ -53,7 +53,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)

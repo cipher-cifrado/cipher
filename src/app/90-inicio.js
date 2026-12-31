@@ -61,7 +61,7 @@ addEventListener('pointermove', () => { if (warned) touched(); }, { passive: tru
 function leaveAlone() { // una copia que está vigilando su carpeta sigue, pero sin enseñar lo que hay
   const view = current;
   const s = S.copy && S.copy.watch ? S.copy : null;
-  if (s) { Object.assign(s, { veiled: true, key: '', code: '' }); S.copy = null; }
+  if (s) { Object.assign(s, { veiled: true, key: '', code: '' }); dropThumbs(s); S.copy = null; }
   wipeAll();
   if (s) { S.copy = s; watchTitle(); render(); renderCopy(); if (view === 'copias') { show('copias'); return; } } // ahí ya se explica
   note('Cipher ha borrado la pantalla a las ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) + ', porque llevabas ' + (prefs.lock === 30 ? 'media hora' : prefs.lock + ' minutos') + ' sin tocar nada. El tiempo se cambia en Ajustes.');

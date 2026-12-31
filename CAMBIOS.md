@@ -1,5 +1,27 @@
 # Cambios
 
+## 2.3.0
+
+Ver lo que hay en una copia sin sacarlo de ella. Las copias que ya tengas valen tal como están.
+
+- **Miniaturas.** Las fotos y los vídeos cortos de una copia se ven en pequeño. Al tocar uno se abre entero, y con las flechas pasas al siguiente. Cipher no guarda nada en el disco.
+- **Carpetas.** Se entra y se sale de ellas como en el explorador de Windows, y se puede recuperar solo una.
+- **Buscador.** Está siempre, aunque haya pocos ficheros. Además del nombre, filtra por tipo (fotos, vídeos, música, documentos) y por fecha: un año, un mes o entre dos días. Lo que encuentres se puede recuperar de una vez.
+- **Orden** por nombre, por fecha o por tamaño. Por fecha, separado por meses.
+- **Sin tope de 100 ficheros.** Salen todos, según vas bajando.
+- El índice abierto suelto, por ejemplo en el móvil, tiene también carpetas y buscador.
+
+### Lo que conviene saber
+
+- Las miniaturas salen de los ficheros cifrados. Si la copia está en la nube y no la tienes en tu ordenador, se irán descargando los que mires.
+- No hay miniatura de los ficheros de más de 40 MB ni de los formatos que el navegador no entiende, como las fotos HEIC del iPhone.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.2.0
 
 Una revisión a fondo, sobre todo de las copias de carpetas. **Si usas las copias, actualiza:** arregla tres casos en los que se podía perder algo o quedar a la vista.

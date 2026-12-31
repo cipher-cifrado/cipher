@@ -79,15 +79,14 @@ async function checkSource(s) {
   }
   if (paint && current === 'copias') repaintCopy();
 }
-/* Repinta sin que se note: ni pierde el sitio, ni lo que se esté escribiendo en el buscador. */
+/* Repinta sin que se note: ni pierde el sitio, ni lo que se esté escribiendo o eligiendo en el buscador, que no se toca. */
 function repaintCopy() {
   const at = document.activeElement;
-  const typing = at && at.id === 'busca' && [at.selectionStart, at.selectionEnd];
   const label = at && at.closest('#v-copias') && (at.getAttribute('aria-label') || at.textContent);
   const y = scrollY;
   renderCopy(true);
   scrollTo(0, y);
-  if (typing) { $('#busca').focus({ preventScroll: true }); $('#busca').setSelectionRange(...typing); return; }
+  if (at && at !== document.body && at.isConnected) return;
   const same = label && $$('#v-copias button').find((b) => (b.getAttribute('aria-label') || b.textContent) === label);
   if (same) same.focus({ preventScroll: true });
 }
