@@ -3,6 +3,7 @@ const S = {
   items: [],          // { id, path, file, info }: info es lo que dice la cabecera si ya está cifrado
   wrap: false,        // cifrar otra vez lo que ya está cifrado
   onlySealed: false,  // de una mezcla, abrir solo lo cifrado
+  given: [],          // con el índice de una copia, los .enc que se han elegido a la vez
   phrase: null,       // frase creada por la aplicación: { text, bits }
   name: '',           // nombre que tenía, si se está modificando algo ya cifrado
   keyfile: null,      // { name, digest }
@@ -33,6 +34,11 @@ const isEmpty = () => !S.items.length && !hasText();
 /* ---------- Añadir cosas ---------- */
 async function addFiles(list) { // [{ file, path }]
   showError(null);
+  if (!S.items.length && list.length > 1) { // la carpeta de una copia: con el índice basta para empezar, y los demás no se tocan aún
+    const index = list.filter(({ file }) => file.name === INDEX);
+    const rest = list.filter(({ file }) => file.name !== INDEX && !JUNK.test(file.name));
+    if (index.length === 1 && rest.every(({ file }) => /\.enc$/i.test(file.name))) { S.given = rest.map((x) => x.file); list = index; }
+  }
   const many = list.length > 400;
   if (list.length > 1) list.sort((a, b) => byName.compare(a.path || a.file.name, b.path || b.file.name));
   for (const { file, path } of list) {
@@ -92,7 +98,7 @@ function itemRow(item) {
     item.info ? Seal.of(item.info.id, 1, 'mini') : icon(item.bad ? 'aviso' : 'fichero'),
     el('div', { class: 'nombre' }, el('span', { text: baseName(item.path).replace(HIDDEN, ''), title: item.path }), sub && el('small', { text: sub })),
     el('span', { class: 'cuanto', text: bytes((mode() === 'abrir' ? item.file : whole(item)).size) }),
-    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Quitar ' + baseName(item.path), onclick: () => { S.items = S.items.filter((x) => x !== item); render(); } }, icon('quitar')));
+    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Quitar ' + baseName(item.path), onclick: () => { S.items = S.items.filter((x) => x !== item); S.given = []; render(); } }, icon('quitar')));
 }
 function neededToOpen(o) { // la lista de lo que hará falta para abrirlo
   const li = [];
@@ -125,7 +131,7 @@ function render() {
   ui.lista.replaceChildren(...some.map(itemRow), ...(shown.length > some.length ? [el('li', { class: 'ayuda', text: 'y ' + (shown.length - some.length) + ' más' })] : []));
   if (shown.length) ui.hoja.dataset.ficheros = ''; else delete ui.hoja.dataset.ficheros;
   const total = shown.reduce((a, i) => a + (opening ? i.file : whole(i)).size, 0);
-  ui.resumen.textContent = shown.length > 1 ? plural(shown.length, 'fichero', 'ficheros') + ', ' + bytes(total) : '';
+  ui.resumen.textContent = S.given.length ? 'Y ' + plural(S.given.length, 'fichero', 'ficheros') + ' de la copia' : shown.length > 1 ? plural(shown.length, 'fichero', 'ficheros') + ', ' + bytes(total) : '';
   ui.vaciar.hidden = isEmpty();
   $('#elegir-carpeta').hidden = opening || !canPickFolder;
   $('#borrar-todo').hidden = !anythingToWipe();

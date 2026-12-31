@@ -48,7 +48,15 @@ async function openNow() {
     endTask();
     const box = packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'mailbox';
     if (box) { await adoptMailbox(packages[0]); return; }
-    if (packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'backup') { await showIndex(packages[0]); return; }
+    if (packages.length === 1 && packages[0].entries.length === 1 && packages[0].entries[0].kind === 'backup') { const given = S.given; S.given = []; await showIndex(packages[0], given); return; }
+    if (S.given.length) { // se llamaba «indice.enc», pero no era el de una copia
+      const rest = S.given;
+      S.given = [];
+      closeSession();
+      await addFiles(rest);
+      openNow();
+      return;
+    }
     renderOpened();
   } catch (e) {
     task.cancel();
@@ -83,13 +91,12 @@ function renderOpened() {
     main.append(block(files.length ? el('h3', { text: 'Nota' }) : null, el('div', { class: 'nota', tabindex: '0', text: text }),
       el('div', { class: 'fila' }, button('Copiar', () => copy(text, true), { class: files.length ? 'b chico' : 'b principal-b', icon: 'copiar' }), files.length ? null : button('Guardar como .txt', () => saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), 'mensaje.txt'), { icon: 'guardar' }))));
   }
-  if (files.length) main.append(filesBlock(files));
+  if (files.length) main.append(filesBlock(files, s));
 
   const old = s.packages.some((p) => p.version < 3);
   const actions = [];
-  if (s.index) actions.push(button('Volver a la lista', renderIndex, { class: 'b principal-b', icon: 'atras' }));
-  else if (s.packages.length === 1 && s.packages[0].canRekey) actions.push(button('Cambiar la clave', () => changeKey(s.packages[0]), { icon: 'llave' }));
-  if (!s.index && files.reduce((a, f) => a + f.size, 0) < 1e9) actions.push(button('Modificar y volver a cifrar', () => reuse(false), { icon: 'editar' }));
+  if (s.packages.length === 1 && s.packages[0].canRekey) actions.push(button('Cambiar la clave', () => changeKey(s.packages[0]), { icon: 'llave' }));
+  if (files.reduce((a, f) => a + f.size, 0) < 1e9) actions.push(button('Modificar y volver a cifrar', () => reuse(false), { icon: 'editar' }));
   if (!verified) actions.push(button('Comprobar todo el contenido', verifyAll, { icon: 'bien' }));
   if (old) main.append(block(el('h3', { text: 'Está en un formato anterior' }), el('p', { text: 'Se abre sin problema, pero el formato actual protege más la clave y oculta el tamaño. Puedes volver a cifrarlo con la misma clave.' }), button('Pasarlo al formato actual', () => reuse(true))));
   main.append(block(el('div', { class: 'fila' }, actions, button('Cerrar y borrar de la pantalla', () => startOver(), null))));
@@ -100,7 +107,7 @@ function renderOpened() {
   focusTitle('t-resultado');
 }
 
-function filesBlock(files) {
+function filesBlock(files, s) {
   const total = files.reduce((a, f) => a + f.size, 0);
   const many = files.length > 1;
   const row = (f) => {
@@ -117,6 +124,10 @@ function filesBlock(files) {
   const save = many
     ? [window.showDirectoryPicker ? button('Guardar todo en una carpeta', () => saveAll(true), { class: 'b principal-b', icon: 'carpeta' }) : null, total < 2e9 ? button('Descargar todo (.zip)', () => saveAll(false), { class: window.showDirectoryPicker ? 'b' : 'b principal-b', icon: 'guardar' }) : null]
     : [button('Guardar', () => saveOne(files[0]), { class: 'b principal-b', icon: 'guardar' }), previewKind(files[0].name, files[0].size) ? button('Ver sin guardar', () => preview(0), { icon: 'ver' }) : null];
+  if (many && files.some(Thumbs.possible)) { // con fotos o vídeos, en miniatura
+    s.browser = { copy: { old: [], name: 'Todo' }, session: s, entries: files, files: [], look: s.browser && s.browser.look, thumbs: s.browser && s.browser.thumbs };
+    return el('div', { class: 'bloque' }, explorer(s.browser).node, el('div', { class: 'fila' }, save), el('p', { class: 'ayuda', text: 'Lo que guardes quedará en tu equipo sin cifrar.' }));
+  }
   return block(el('h3', { text: many ? plural(files.length, 'fichero', 'ficheros') + ', ' + bytes(total) : 'Un fichero' }), list, el('div', { class: 'fila' }, save),
     el('p', { class: 'ayuda', text: 'Lo que guardes quedará en tu equipo sin cifrar.' }));
 }
@@ -134,7 +145,7 @@ async function during(title, size, work, done, s = S.session) {
     if (e.code === 'ABORTED') { startOver(); toast('Cancelado. El paquete se ha cerrado.'); return null; }
     toast(explain(e));
     return null;
-  } finally { if (!small) { endTask(); if (s.copy) show('copias'); else if (S.session) show('resultado'); } }
+  } finally { if (!small) { endTask(); if (s.copy && !s.loose) show('copias'); else if (S.session) show('resultado'); } }
 }
 /* Lee un fichero de lo que está abierto. En una copia cada uno está en su .enc: se abre, se lee y se cierra. */
 async function reading(s, f, work) {
@@ -192,7 +203,8 @@ async function preview(index, s = S.session, files = s.files) {
   const focused = d.open && document.activeElement.getAttribute('aria-label');
   const arrow = (name, label, n) => (seen.length > 1 ? el('button', { type: 'button', class: 'redondo', 'aria-label': label, onclick: () => go(n) }, icon(name)) : null);
   d.replaceChildren(el('div', null, el('header', null, el('h2', { id: 't-visor', text: baseName(f.name) }), arrow('atras', 'Anterior', -1), arrow('sigue', 'Siguiente', 1),
-    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar', onclick: () => saveOne(f, s) }, icon('guardar')), el('button', { type: 'button', class: 'redondo', 'aria-label': 'Cerrar', autofocus: true, onclick: () => d.close() }, icon('quitar'))), area));
+    el('button', { type: 'button', class: 'redondo', 'aria-label': 'Guardar', onclick: () => saveOne(f, s) }, icon('guardar')),
+    s === S.copy && !f.as ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Eliminar', title: 'Eliminar', onclick: () => { d.close(); removeFiles(s, [f.name]); } }, icon('papelera')) : null, el('button', { type: 'button', class: 'redondo', 'aria-label': 'Cerrar', autofocus: true, onclick: () => d.close() }, icon('quitar'))), area));
   d.onkeydown = (e) => { if (seen.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.target.tagName !== 'VIDEO') go(e.key === 'ArrowRight' ? 1 : -1); };
   if (!d.open) d.showModal(); else ($(`[aria-label="${focused}"]`, d) || $('[aria-label=Cerrar]', d)).focus();
   let url = '';

@@ -37,7 +37,7 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 
 **El sello no es un secreto ni una firma.** Sale de un identificador público. Sirve para no confundirse de fichero. Que nadie lo ha tocado lo garantiza el cifrado, no el dibujo. En los buzones sí es la forma de comprobar que el enlace es auténtico: compara sus 16 cifras con su dueño por otro camino, por ejemplo por teléfono.
 
-**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original.
+**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original. El de escritura lo pide si eliminas un fichero que sigue en ella, y solo para borrarlo.
 
 Si un virus estropea tus originales, la siguiente actualización no se lleva por delante la copia: los de antes siguen en ella hasta que pidas borrarlos. Si el virus llega también a la carpeta de la copia, solo te queda lo que guarde la nube en su papelera o en su historial.
 
