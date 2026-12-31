@@ -10,7 +10,7 @@ const INDEX = 'indice.enc';
 const OLD_FOLDER = 'Versiones anteriores/'; // con los nombres a la vista. Si van ocultos, se quedan donde estaban
 // Restos del sistema, de programas abiertos y de descargas a medias
 const JUNK = /^(desktop\.ini|thumbs\.db|\.ds_store|~\$.*|\.~lock\..*#|.*\.(crswap|crdownload|opdownload)|\$recycle\.bin|system volume information|\.(trashes|fseventsd|spotlight-v100|temporaryitems)|\.tmp\.drive(down|up)load)$/i;
-const LANES = 6; // ficheros a la vez
+const LANES = isMobile ? 3 : 6; // ficheros a la vez
 const BROKEN = ['DAMAGED', 'TRUNCATED', 'HEADER', 'NOT_CIPHER'];
 // Lo que suele arreglarse esperando un poco: el programa de la nube o el antivirus tienen cogido el fichero
 const PASSING = ['NotReadableError', 'InvalidStateError', 'NoModificationAllowedError', 'AbortError', 'UnknownError'];
@@ -290,12 +290,20 @@ class FolderCopy {
     this.taken.delete(plain(was));
   }
 
-  /* Un .enc. Sin la carpeta (en el móvil) solo están los que se han elegido: `given`, .enc -> File */
+  /* Un .enc. Si la copia solo se lee, no hay `dest`, y sale de `kept`, de `given` o de `distant` (85-leer.js). */
   async enc(name) {
     if (this.dest) return fileAt(this.dest, name);
-    if (!this.given || !this.given.has(name)) throw new DOMException('', 'NotFoundError');
-    return this.given.get(name);
+    if (this.kept && this.kept.has(name)) return this.kept.get(name).getFile();
+    for (let i = 0; ; i++) try { return await near(await this.far(name)); } catch (e) { if (i || e.code !== 'NO_REACH') throw e; await wait(800); }
   }
+  async far(name) { // de fuera del navegador
+    if (this.given && this.given.has(name)) return this.given.get(name);
+    const h = this.distant && await this.distant.find(name);
+    if (!h) throw new C.CipherError('NOT_THERE');
+    return h.getFile();
+  }
+  has(name) { return !!(this.dest || this.distant) || [this.kept, this.given].some((m) => !!m && m.has(name)); }
+  get readable() { return !!(this.dest || this.distant || this.kept || this.given); } // algo más que la lista
   /* Abre el .enc de un fichero y comprueba que es el suyo: ni otro cambiado de sitio ni una versión antigua. */
   async open(motor, path, f) {
     const p = await motor.call('open', { source: await this.enc(f.file), creds: { masters: this.masters } });
@@ -649,10 +657,12 @@ function copiesDB(mode, work) {
     r.onupgradeneeded = () => r.result.createObjectStore('copias', { keyPath: 'id' });
     r.onerror = () => reject(r.error);
     r.onsuccess = () => {
-      const t = r.result.transaction('copias', mode);
-      const q = work(t.objectStore('copias'));
-      t.oncomplete = () => { r.result.close(); resolve(q.result); };
-      t.onerror = t.onabort = () => { r.result.close(); reject(t.error); };
+      try {
+        const t = r.result.transaction('copias', mode);
+        const q = work(t.objectStore('copias'));
+        t.oncomplete = () => { r.result.close(); resolve(q.result); };
+        t.onerror = t.onabort = () => { r.result.close(); reject(t.error); };
+      } catch (e) { r.result.close(); reject(e); }
     };
   });
 }

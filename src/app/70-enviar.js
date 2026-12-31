@@ -60,7 +60,7 @@ function printSheet() {
     el('section', null, el('h2', { text: r.folder ? 'Dónde está la copia' : 'Dónde está guardado el fichero cifrado' }), el('div', { class: 'linea' }), el('div', { class: 'linea' })),
     el('section', null, el('h2', { text: 'Cómo abrirlo' }), el('ol', null,
       el('li', { text: 'Abre Cipher: https://cipher-cifrado.github.io/cipher/ o el fichero cipher.html que tengas guardado.' }),
-      el('li', { text: r.folder ? 'En «Copias», pulsa «Abrir una copia», elige la carpeta y escribe la clave. Hace falta Chrome o Edge en un ordenador.' : r.message ? 'Pega el mensaje cifrado y escribe la clave.' : 'Suelta el fichero .enc y escribe la clave.' }),
+      el('li', { text: r.folder ? 'En «Copias», pulsa «Abrir una copia» o «Elegir la carpeta», busca la de la copia y escribe la clave.' : r.message ? 'Pega el mensaje cifrado y escribe la clave.' : 'Suelta el fichero .enc y escribe la clave.' }),
       el('li', null, 'Si algún día no funcionara la web, sirve cipher.py, del mismo sitio: ', el('code', { text: 'pip install cryptography' }), ' y ', el('code', { text: 'python cipher.py ' + (r.folder ? 'decrypt CARPETA -o salida' : r.message ? 'text-decrypt' : 'decrypt fichero.enc') }), '.'))),
     el('p', { text: 'Quien tenga esta hoja y el fichero puede abrirlo. Guárdala en un sitio seguro y lejos del equipo donde esté el fichero.' }));
   const img = $('#hoja-impresa img');

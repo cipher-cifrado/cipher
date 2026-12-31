@@ -1,101 +1,204 @@
   <h2>Ayuda</h2>
-  <details open><summary>¿Qué tengo que guardar?</summary>
+  <p class="entrada">Toca lo que quieras hacer y verás los pasos.</p>
+
+  <h3>Cifrar y abrir</h3>
+  <details open id="ayuda-cifrar"><summary>Cifrar un texto o unos ficheros</summary>
+    <ol>
+      <li>En «Cifrar o abrir», escribe o pega un texto, o pulsa «Elegir ficheros» o «Elegir carpeta». En el ordenador también puedes arrastrarlos hasta ahí.</li>
+      <li>Escribe una clave, o pulsa «Crear una frase por mí».</li>
+      <li>Pulsa «Cifrar».</li>
+      <li>Guarda el resultado. De los ficheros sale un <code>.enc</code>; de un texto, un mensaje para copiar o un enlace.</li>
+      <li>Apunta la clave en un sitio seguro. Cipher no la guarda.</li>
+    </ol>
+    <p>Los originales se quedan donde estaban, sin cifrar. Si ya no los necesitas, bórralos tú.</p>
+  </details>
+  <details id="ayuda-abrir"><summary>Abrir algo cifrado</summary>
+    <ol>
+      <li>En «Cifrar o abrir», elige el fichero <code>.enc</code> o pega el mensaje cifrado. Cipher se da cuenta de que hay que abrirlo.</li>
+      <li>Escribe su clave y pulsa «Abrir».</li>
+      <li>Míralo ahí mismo, sin guardarlo, o guárdalo. Lo que guardes quedará sin cifrar.</li>
+    </ol>
+    <p>Si lo que te han mandado es un enlace o un código QR de Cipher, ábrelo: el mensaje ya está puesto y solo falta la clave.</p>
+  </details>
+  <details><summary>Elegir una buena clave</summary>
+    <ul>
+      <li><strong>Lo más fácil:</strong> pulsa «Crear una frase por mí». Son seis palabras al azar, y nadie las puede adivinar.</li>
+      <li><strong>Para recordarla,</strong> imagina una escena en la que salgan las seis, en orden. Mientras la aprendes, tenla apuntada.</li>
+      <li><strong>Si la inventas tú,</strong> que sea larga y que no la uses en ningún otro sitio. Una palabra conocida con un año detrás se adivina enseguida.</li>
+    </ul>
+    <p>En «Más protección» hay tres cosas, y ninguna es obligatoria:</p>
+    <ul>
+      <li><strong>Código de recuperación.</strong> Una segunda clave, para guardar en papel. Abre lo mismo que la tuya.</li>
+      <li><strong>Nivel máximo.</strong> Dos cifrados distintos, uno dentro del otro. Tarda algo más.</li>
+      <li><strong>Fichero llave.</strong> Además de la clave, hará falta un fichero tuyo, como una foto, sin ningún cambio.</li>
+    </ul>
+  </details>
+  <details><summary>¿Qué tengo que guardar?</summary>
     <ul>
       <li><strong>La clave.</strong> Es lo único imprescindible. Cuentan las mayúsculas, los guiones y los espacios.</li>
       <li><strong>Lo cifrado:</strong> el fichero <code>.enc</code> o el mensaje. Puedes cambiarle el nombre al fichero.</li>
-      <li><strong>El fichero llave,</strong> solo si usaste uno, y sin ningún cambio.</li>
+      <li><strong>El fichero llave,</strong> solo si usaste uno.</li>
     </ul>
     <p>No hace falta recordar nada más: ni el nivel, ni las opciones, ni los nombres originales. Todo eso va dentro.</p>
   </details>
   <details><summary>¿Y si olvido la clave?</summary>
     <p>Nadie puede recuperarla: ni quien hizo Cipher, ni una empresa, ni un ordenador más potente. Esa es la gracia.</p>
-    <p>Para no depender de tu memoria, antes de cifrar abre «Más protección» y activa el <strong>código de recuperación</strong>, o deja que Cipher cree una frase e imprime la <strong>hoja de recuperación</strong>.</p>
+    <p>Para no depender de tu memoria, antes de cifrar activa el <strong>código de recuperación</strong>, o imprime al terminar la <strong>hoja de recuperación</strong> y guárdala en casa.</p>
   </details>
-  <details><summary>¿Cómo se lo mando a alguien?</summary>
-    <ul>
-      <li><strong>Un texto,</strong> por mensajería o correo: «Copiar enlace». Quien lo abra solo tiene que escribir la clave.</li>
-      <li><strong>Ficheros a alguien sin Cipher:</strong> «Crear un sobre». Se abre con doble clic en cualquier navegador.</li>
-      <li><strong>Ficheros a alguien que ya lo usa:</strong> el <code>.enc</code> tal cual.</li>
-      <li><strong>Que te lo manden a ti</strong> sin acordar una clave: crea un buzón y reparte su enlace.</li>
-    </ul>
-    <p>La clave, siempre por otro camino: si el fichero va por correo, díctala por teléfono.</p>
+
+  <h3>Copias cifradas de una carpeta</h3>
+  <details id="ayuda-copia"><summary>Hacer una copia</summary>
+    <p>Tú sigues usando tu carpeta, sin cifrar. Cipher deja en otra una copia cifrada, que puede ser la de tu nube: Google Drive, OneDrive, Dropbox… Hace falta un ordenador con Chrome o Edge.</p>
+    <p>Si la quieres en la nube, instala antes su programa en el ordenador. Así la nube se ve como una carpeta más.</p>
+    <ol>
+      <li>En «Copias», pulsa «Qué proteger» y elige la carpeta con tus ficheros. Tiene que estar <strong>fuera</strong> de la nube: si está dentro, se sube también sin cifrar.</li>
+      <li>Pulsa «Dónde dejarla» y elige otra carpeta. En Google Drive, por ejemplo, «Mi unidad». Cipher creará dentro una que se llama «Copia de…».</li>
+      <li>El navegador preguntará si dejas que Cipher use esas carpetas. Acéptalo.</li>
+      <li>Escribe una clave, o pulsa «Crear una frase por mí». Si quieres una segunda clave para guardar en papel, activa el código de recuperación.</li>
+      <li>Pulsa «Hacer la copia». La primera vez lo cifra todo, y puede tardar.</li>
+      <li>Al terminar, apunta la clave o pulsa «Imprimir hoja de recuperación». Sin ella no se puede abrir la copia.</li>
+    </ol>
+    <p>Con «Ocultar los nombres», quien entre en tu nube no sabrá ni cómo se llaman tus ficheros. Dentro de la copia no cambies nada a mano.</p>
   </details>
-  <details><summary>¿Cómo guardo mis cosas cifradas en Google Drive?</summary>
+  <details><summary>Ponerla al día</summary>
+    <ol>
+      <li>En «Copias», busca la tuya en «Tus copias» y pulsa «Actualizar».</li>
+      <li>Escribe su clave. Cipher cifra solo lo nuevo y lo que haya cambiado.</li>
+    </ol>
+    <p>Si activas «Cifrar automáticamente lo nuevo», se pone al día sola mientras la tengas abierta en Cipher.</p>
     <ul>
-      <li><strong>Algo suelto:</strong> cífralo y sube el <code>.enc</code>.</li>
-      <li><strong>Una carpeta entera:</strong> en «Copias», elige tu carpeta y la de Google Drive en tu ordenador.</li>
-    </ul>
-    <p>Tu carpeta original tiene que estar fuera de Drive. Si está dentro, se sube sin cifrar.</p>
-  </details>
-  <details><summary>¿Cómo funciona la copia de una carpeta?</summary>
-    <ul>
-      <li><strong>Tu carpeta no cambia.</strong> Sigue donde estaba, sin cifrar. Lo cifrado está en la otra, la que se llama «Copia de…».</li>
-      <li><strong>Se pone al día</strong> cuando pulsas «Actualizar». Si activas «Cifrar automáticamente lo nuevo», también sola, mientras la tengas abierta en Cipher.</li>
       <li><strong>No se pierde nada sin preguntar.</strong> Lo que borras de tu carpeta sigue en la copia. Y si un fichero cambia, o metes otro con el mismo nombre, se guarda también el de antes: está en el reloj, al lado de su nombre.</li>
       <li><strong>Sigue a tus ficheros.</strong> Si mueves uno o le cambias el nombre, en la copia también cambia, sin volver a cifrarlo.</li>
-      <li><strong>Puedes tener varias,</strong> cada una con su clave o todas con la misma, y cambiar la clave cuando quieras. Para que dos se cifren solas a la vez, abre cada una en una pestaña.</li>
-      <li><strong>Puedes mover las carpetas</strong> o cambiarles el nombre. Después, dile a Cipher dónde están con «Abrir una copia» o con «Cambiar».</li>
       <li><strong>No copia</strong> los accesos directos, porque el navegador no deja leerlos, ni las descargas a medias.</li>
+      <li><strong>Antes de borrar un original,</strong> abre la copia y pulsa «Comprobar que todo se abre».</li>
     </ul>
-    <p>Dentro de la copia no cambies nada a mano. Y antes de borrar un original, pulsa «Comprobar que todo se abre».</p>
   </details>
-  <details><summary>¿Cómo recupero algo de una copia?</summary>
-    <p>Abre la copia. Lo que hayas borrado de tu carpeta sale aparte, debajo de la lista, con su botón «Recuperar». Con la propia lista puedes recuperar también una carpeta, varios ficheros a la vez o todo.</p>
+  <details><summary>Ver lo que hay y buscar</summary>
+    <ol>
+      <li>En «Copias», pulsa «Abrir» y escribe la clave.</li>
+      <li>Baja hasta «Lo que hay en la copia». Entra en las carpetas, o busca por nombre, tipo y fecha.</li>
+      <li>Toca una foto, un vídeo, un PDF o un texto para verlo. Cipher no lo guarda en el disco.</li>
+    </ol>
     <ul>
-      <li><strong>En su sitio:</strong> vuelve a donde estaba en tu carpeta. Lo que ya esté ahí no se toca.</li>
-      <li><strong>En otra carpeta:</strong> va a una nueva dentro de la que elijas.</li>
-    </ul>
-    <p>Sale sin cifrar y con la fecha de hoy, porque el navegador no deja poner la original. Para conservar las fechas, usa <code>cipher.py</code>.</p>
-  </details>
-  <details><summary>¿Cómo veo lo que hay en una copia?</summary>
-    <p>Ábrela en «Copias» y baja hasta «Lo que hay en la copia». Puedes entrar en las carpetas, ver las fotos en miniatura o buscar por nombre, tipo y fecha.</p>
-    <ul>
-      <li><strong>Al tocar una foto, un vídeo, un PDF o un texto</strong> se abre ahí mismo. Cipher no lo guarda en el disco.</li>
       <li><strong>Las fotos se amplían</strong> con la rueda, con doble clic o con dos dedos. Con las flechas, o con el dedo de lado, pasas a la siguiente.</li>
       <li><strong>Se busca en la carpeta en la que estés</strong> y en las que tenga dentro. Para buscar en todo, sal al principio.</li>
-      <li><strong>La fecha</strong> es la del fichero: la última vez que cambió. En una foto que has descargado o editado puede no ser la del día en que la hiciste.</li>
+      <li><strong>La fecha</strong> es la última vez que cambió el fichero. En una foto descargada o editada puede no ser la del día en que se hizo.</li>
       <li><strong>Sin miniatura</strong> se quedan los ficheros de más de 40 MB y los que el navegador no entiende, como las fotos HEIC del iPhone, Word o Excel. Esos hay que guardarlos y abrirlos con su programa.</li>
-      <li><strong>Si la copia está en la nube</strong> y no en tu ordenador, lo que mires se irá descargando, cifrado.</li>
     </ul>
   </details>
-  <details><summary>¿Cómo veo una copia en el móvil?</summary>
+  <details><summary>Recuperar ficheros</summary>
     <ol>
-      <li>En «Copias», pulsa «Elegir los ficheros» y busca la carpeta «Copia de…». Google Drive suele salir en el menú de esa misma ventana.</li>
-      <li>Marca «indice.enc» y los ficheros que quieras ver, o todos.</li>
+      <li>En «Copias», abre la copia y busca lo que quieras.</li>
+      <li>Para uno solo, pulsa su botón de guardar. Para varios, «Elegir varios», márcalos y «Recuperar». Para todo, «Recuperarlo todo», al final.</li>
+      <li>Si ya no están en tu carpeta, elige: «En su sitio», donde estaban, o «En otra carpeta», en una nueva dentro de la que digas.</li>
+    </ol>
+    <p>Lo que hayas borrado de tu carpeta sale aparte, debajo de la lista, con su botón «Recuperar». Lo que ya esté en su sitio no se toca.</p>
+    <p>Salen sin cifrar y con la fecha de hoy, porque el navegador no deja poner la original. Para conservar las fechas, usa <code>cipher.py</code>.</p>
+  </details>
+  <details><summary>Eliminar ficheros</summary>
+    <ol>
+      <li>Abre la copia y pulsa la papelera del fichero. Para varios, «Elegir varios», márcalos y «Eliminar».</li>
+      <li>Lee lo que dice la ventana, y confirma.</li>
+    </ol>
+    <p>Si sigue en tu carpeta original se borra también de ella, sin pasar por la papelera, porque si no volvería a copiarse. Si quieres conservarlo, sácalo antes de ahí.</p>
+  </details>
+  <details id="ayuda-movil"><summary>Ver una copia en el móvil o en la tableta</summary>
+    <p>En el móvil no se hacen copias, pero se ven enteras: sus carpetas, las fotos y el buscador.</p>
+    <h4>En Android</h4>
+    <p>Con Chrome, Edge o Firefox, actualizados. Si la copia está en la nube, necesitas tener su aplicación en el móvil.</p>
+    <ol>
+      <li>En «Copias», pulsa «Elegir la carpeta». Se abre una ventana de Android.</li>
+      <li>Toca el menú ☰, arriba a la izquierda, y elige dónde está la copia: tu nube, por ejemplo Drive, o el propio teléfono.</li>
+      <li>Entra en la carpeta «Copia de…» y pulsa «Usar esta carpeta», abajo. Acepta el permiso que pide.</li>
       <li>Escribe la clave de la copia.</li>
     </ol>
-    <p>Verás los nombres, las carpetas y las fotos en miniatura. Lo que elijas se descarga al teléfono, cifrado. Si la copia es grande, abre primero solo «indice.enc»: sale la lista de todo, y al lado de cada fichero puedes copiar el nombre que tiene en la copia.</p>
-    <p>Si vas a elegir a menudo desde el móvil, es más cómodo hacer la copia sin «Ocultar los nombres». A cambio, quien entre en tu nube verá cómo se llaman tus ficheros, aunque no lo que llevan.</p>
-  </details>
-  <details><summary>¿Cómo elimino un fichero de una copia?</summary>
-    <p>Con la papelera que tiene al lado, o con «Elegir varios». Si sigue en tu carpeta original se borra también de ella, porque si no volvería a copiarse. De tu carpeta se borra sin pasar por la papelera. Si quieres conservarlo, sácalo antes de ahí.</p>
-  </details>
-  <details><summary>¿Sale algo de mi equipo?</summary>
-    <p>No. Todo se calcula aquí. La propia página tiene prohibido conectarse a ningún sitio y ejecutar código que no sea suyo, y es el navegador quien lo hace cumplir. Para el uso más delicado, descarga <code>cipher.html</code> y ábrelo desde tu disco, sin conexión.</p>
-  </details>
-  <details><summary>¿Qué es el sello?</summary>
-    <p>Es la matrícula de cada cosa que cifras, en dibujo, como los de los billetes. Sale de un número al azar: no hay dos iguales, y el mismo fichero da siempre el mismo.</p>
-    <p>Sirve para reconocerlo de un vistazo, o para comprobar con otra persona que tenéis el mismo fichero. No dice nada de lo que hay dentro, y no hay que guardarlo.</p>
-  </details>
-  <details><summary>¿Para qué sirve un buzón?</summary>
-    <p>Para recibir. Tú repartes un enlace; quien lo abra puede cifrarte lo que quiera sin saber ninguna clave, y solo tú, con el fichero de tu buzón y su clave, puedes abrirlo. Sirve con clientes, con la gestoría o con la familia.</p>
-  </details>
-  <details><summary>¿Puedo tenerlo en mi equipo?</summary>
-    <p>De dos maneras, y ninguna necesita permisos de administrador:</p>
+    <h4>En el iPhone o el iPad</h4>
+    <p>Con Safari, desde la versión 18.4 del sistema.</p>
+    <ol>
+      <li>En «Copias», pulsa «Elegir la carpeta».</li>
+      <li>Busca la carpeta «Copia de…», en el dispositivo o en tu nube, y ábrela.</li>
+      <li>Escribe la clave de la copia.</li>
+    </ol>
+    <h4>Si tu nube no sale, o no te deja elegir la carpeta</h4>
+    <p>Mira primero que hayas entrado en la carpeta de la copia: la principal de la nube, como «Mi unidad», no se puede elegir. Si aun así no te deja, elige sus ficheros:</p>
+    <ol>
+      <li>En «Copias», toca «¿No sale tu nube, o no te deja?» y pulsa «Elegir los ficheros».</li>
+      <li>Busca la carpeta «Copia de…». Mantén el dedo en un fichero hasta que se marque.</li>
+      <li>Abre el menú ⋮ y pulsa «Seleccionar todo». Después, «Seleccionar».</li>
+      <li>Escribe la clave de la copia.</li>
+    </ol>
+    <p>Si son miles y el teléfono no puede con todos, marca primero «indice.enc» y unos cuantos. Con la copia abierta puedes ir añadiendo más.</p>
+    <h4>Para no elegirla cada vez</h4>
     <ul>
-      <li><strong>Un solo fichero.</strong> Guarda <code>cipher.html</code> donde quieras, también en una memoria USB, y ábrelo con doble clic. Así no recuerda las copias de tus carpetas: hay que elegirlas cada vez.</li>
-      <li><strong>Como una aplicación.</strong> Desde la web, con Chrome o Edge, en el ordenador o en el móvil. Queda con su icono, funciona sin conexión y abre los <code>.enc</code> con doble clic. No hace falta: en el navegador funciona igual. En el iPhone, ábrela con Safari, pulsa el botón de compartir y elige «Añadir a pantalla de inicio».</li>
+      <li><strong>Chrome recuerda la carpeta.</strong> La próxima vez sale en «Tus copias»: pulsa «Abrir» y escribe la clave.</li>
+      <li><strong>«Guardar en este dispositivo»</strong> deja en el móvil la copia entera, cifrada como está. Se abre solo con su clave, también sin conexión. Cuando la cambies desde el ordenador, ábrela y pulsa «Poner al día».</li>
+    </ul>
+    <p>Si la copia está en la nube, cada foto que se ve se descarga entera, también para la miniatura. Con datos móviles es mejor la lista.</p>
+  </details>
+  <details><summary>Cambiar la clave, mover las carpetas o tener varias copias</summary>
+    <ul>
+      <li><strong>Cambiar la clave:</strong> abre la copia y pulsa «Cambiar la clave», al final. Si crees que alguien conoce la de ahora, es mejor hacer una copia nueva y borrar esta.</li>
+      <li><strong>Mover las carpetas</strong> o cambiarles el nombre se puede. Después, di a Cipher dónde está la copia con «Abrir una copia», y dónde están tus ficheros con «Cambiar».</li>
+      <li><strong>Varias copias:</strong> puedes tener las que quieras, cada una con su clave o todas con la misma. Para que dos se cifren solas a la vez, abre cada una en una pestaña.</li>
+      <li><strong>En otro ordenador,</strong> pulsa «Abrir una copia», elige su carpeta y escribe la clave.</li>
+    </ul>
+  </details>
+
+  <h3>Enviar y recibir</h3>
+  <details><summary>Mandar algo cifrado a alguien</summary>
+    <ol>
+      <li>Cífralo en «Cifrar o abrir».</li>
+      <li>Mándaselo como mejor le venga:
+        <ul>
+          <li><strong>Un texto,</strong> por mensajería o correo: «Copiar enlace» o «Código QR». Quien lo abra solo tiene que escribir la clave.</li>
+          <li><strong>Ficheros, a alguien sin Cipher:</strong> «Crear un sobre». Es una página que se abre con doble clic en cualquier navegador.</li>
+          <li><strong>Ficheros, a alguien que ya lo usa:</strong> el <code>.enc</code> tal cual.</li>
+        </ul></li>
+      <li>Dile la clave por otro camino. Si el fichero va por correo, díctasela por teléfono.</li>
+    </ol>
+  </details>
+  <details><summary>Recibir sin acordar una clave: el buzón</summary>
+    <p>Repartes un enlace, y quien lo abra puede cifrarte lo que quiera sin saber ninguna clave. Solo lo abres tú. Para guardar tus propias cosas no hace falta.</p>
+    <ol>
+      <li>En «Buzón», escribe tu nombre y una clave, y pulsa «Crear el buzón».</li>
+      <li>Pulsa «Guardar el fichero del buzón». Es su única llave: si lo pierdes, no podrás abrir lo que te manden.</li>
+      <li>Pulsa «Copiar enlace» y mándaselo a quien quieras. No es secreto.</li>
+      <li>Cuando te llegue un <code>.enc</code>, elígelo en «Cifrar o abrir», elige después el fichero de tu buzón y escribe su clave.</li>
+    </ol>
+  </details>
+
+  <h3>Tenerlo en tu equipo</h3>
+  <details id="ayuda-instalar"><summary>Instalarlo, o descargarlo</summary>
+    <p>No hace falta: en el navegador funciona igual. Si lo instalas, queda con su icono y funciona sin conexión.</p>
+    <ul>
+      <li><strong>En el ordenador:</strong> abre la web con Chrome o Edge y pulsa «Instalar», al final de la página. Abrirá los <code>.enc</code> con doble clic.</li>
+      <li><strong>En Android:</strong> abre la web con Chrome y pulsa «Instalar». Saldrá también en el menú «Compartir» de otras aplicaciones.</li>
+      <li><strong>En el iPhone o el iPad:</strong> abre la web con Safari, pulsa el botón de compartir, un cuadrado con una flecha hacia arriba, y elige «Añadir a pantalla de inicio».</li>
+      <li><strong>En un solo fichero:</strong> descarga <code>cipher.html</code>, guárdalo donde quieras, también en una memoria USB, y ábrelo con doble clic. Así no recuerda las copias de tus carpetas: hay que elegirlas cada vez.</li>
     </ul>
     <p class="fila solo-web"><button type="button" class="b" id="instalar" hidden>Instalar</button> <a class="b" href="cipher.html" download="cipher.html">Descargar cipher.html</a></p>
+  </details>
+  <details><summary>¿Y si un día no existe esta web?</summary>
+    <p>Guarda <code>cipher.html</code> junto a tus copias: funciona solo, sin la web. Hay además una segunda aplicación, <code>cipher.py</code>, que abre lo mismo desde una terminal con Python. Las dos están en la <a href="https://github.com/cipher-cifrado/cipher/releases/latest" target="_blank" rel="noopener noreferrer">página del código</a>.</p>
+  </details>
+
+  <h3>Seguridad</h3>
+  <details><summary>¿Sale algo de mi equipo?</summary>
+    <p>No. Todo se calcula aquí. La propia página tiene prohibido conectarse a ningún sitio y ejecutar código que no sea suyo, y es el navegador quien lo hace cumplir. Para el uso más delicado, descarga <code>cipher.html</code> y ábrelo desde tu disco, sin conexión.</p>
+    <p>En el navegador solo quedan los ajustes, a qué carpetas le has dado acceso y, si lo pides, tus buzones y las copias que guardes en el dispositivo, siempre cifrados. Las claves, nunca.</p>
   </details>
   <details><summary>¿De qué no me protege?</summary>
     <ul>
       <li>De una clave fácil. Es, con diferencia, lo que más importa.</li>
       <li>De un equipo con virus o con alguien mirando la pantalla mientras escribes.</li>
-      <li>Del original que dejaste sin cifrar en el disco, en la papelera o en la copia de la nube.</li>
+      <li>Del original que dejaste sin cifrar en el disco, en la papelera o en la nube.</li>
       <li>De un sobre falso. Un sobre es una página web, y quien te lo mande podría haberla cambiado para quedarse con tu clave. Si dudas, no lo abras directamente: suéltalo aquí.</li>
       <li>Del nombre del fichero <code>.enc</code> y su fecha, que siguen a la vista. El tamaño se ve solo de forma aproximada.</li>
     </ul>
+  </details>
+  <details><summary>¿Qué es el sello?</summary>
+    <p>Es la matrícula de cada cosa que cifras, en dibujo, como los de los billetes. Sale de un número al azar: no hay dos iguales, y el mismo fichero da siempre el mismo.</p>
+    <p>Sirve para reconocerlo de un vistazo, o para comprobar con otra persona que tenéis el mismo fichero. No dice nada de lo que hay dentro, y no hay que guardarlo.</p>
   </details>
   <details id="por-dentro"><summary>¿Cómo funciona por dentro?</summary>
     <p>Cada fichero se cifra con una clave interna al azar de 256 bits. Lo que tú escribes no cifra el contenido: abre la cerradura que guarda esa clave interna. Por eso puede haber varias cerraduras (tu clave, el código de recuperación, un buzón) y cambiar una sin tocar el resto.</p>
@@ -106,13 +209,10 @@
       <tr><th scope="row">Buzones</th><td>X25519 y ML-KEM-768 combinados (X-Wing), preparados para ordenadores cuánticos.</td></tr>
       <tr><th scope="row">Tamaño</th><td>Redondeado con relleno (Padmé), para que no delate cuál es el original.</td></tr>
     </table>
-    <p>La especificación completa está en <a href="https://github.com/cipher-cifrado/cipher/blob/main/docs/FORMATO.md" target="_blank" rel="noopener noreferrer">docs/FORMATO.md</a>.</p>
-  </details>
-  <details><summary>¿Y si un día no existe esta aplicación?</summary>
-    <p>Hay una segunda implementación, <code>cipher.py</code>, que abre lo mismo desde una terminal con Python. Está en la misma página del código. Guárdala junto a tus copias de seguridad.</p>
+    <p>La especificación completa está en <a href="https://github.com/cipher-cifrado/cipher/blob/main/docs/FORMATO.md" target="_blank" rel="noopener noreferrer">docs/FORMATO.md</a>, y por qué es así, en <a href="https://github.com/cipher-cifrado/cipher/blob/main/docs/SEGURIDAD.md" target="_blank" rel="noopener noreferrer">docs/SEGURIDAD.md</a>.</p>
   </details>
   <details><summary>Comprobaciones de este navegador</summary>
-    <p>Cada vez que se abre, Cipher repite estos cálculos y los compara con resultados conocidos, obtenidos con la otra implementación. Si alguno no coincidiera, no dejaría cifrar.</p>
+    <p>Cada vez que se abre, Cipher repite estos cálculos y los compara con resultados conocidos, obtenidos con la otra aplicación. Si alguno no coincidiera, no dejaría cifrar.</p>
     <ul id="pruebas"></ul>
   </details>
   <details id="licencia"><summary>Licencia y créditos</summary>

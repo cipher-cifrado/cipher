@@ -1,5 +1,34 @@
 # Cambios
 
+## 2.6.0
+
+Las copias se abren en el móvil eligiendo su carpeta, y se pueden guardar en él. La Ayuda va ahora paso a paso. Las copias que ya tengas valen tal como están.
+
+### En el móvil
+
+- **Elegir la carpeta de la copia.** Con Chrome, Edge o Firefox en Android, y con Safari en el iPad y el iPhone, si están actualizados. Hasta ahora había que marcar los ficheros uno a uno, porque los navegadores del móvil no dejaban otra cosa. En Android puede ser también una de Google Drive, si tienes su aplicación al día.
+- **La recuerda.** En Chrome, la próxima vez sale en «Tus copias» y basta con la clave.
+- **Guardar en este dispositivo.** La copia entera, cifrada como está. Se abre solo con su clave, también sin conexión, y con «Poner al día» trae lo que haya cambiado.
+- **Primero, lo que hay dentro.** Al abrirla se ven enseguida las carpetas, el buscador y las fotos. Lo demás queda debajo.
+- **El botón de atrás** de Android sube de carpeta, en vez de salir de la página y cerrar la copia.
+- También se puede elegir una carpeta entera para cifrarla.
+- Los ficheros se leen de una vez, y no a trozos, para no depender de cómo los dé la aplicación de la nube.
+
+### En el ordenador
+
+- **Firefox y Safari** abren una copia desde la propia pantalla «Copias», y piden allí la clave.
+- Si sueltas «indice.enc» en «Cifrar o abrir», la copia se abre en «Copias».
+
+### La Ayuda
+
+- Ordenada por lo que se quiere hacer, y con los pasos numerados: cifrar, abrir, hacer una copia, recuperar, verla en el móvil, mandar algo a alguien, instalarla.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.5.2
 
 - La web pide a los buscadores, como Google, que no la incluyan en sus resultados. Lo demás es igual que en la 2.5.1: si usas el fichero descargado, no hace falta cambiarlo.
@@ -14,7 +43,7 @@
 
 Cipher tiene dirección propia: **https://cipher-cifrado.github.io/cipher/**
 
-- Antes la compartía con otras aplicaciones del mismo autor, y para el navegador eran una sola. Un fallo en otra podía llegar a las carpetas a las que Cipher tiene permiso. Ahora no.
+- Antes la compartía con otras páginas, y para el navegador eran una sola. Un fallo en otra podía llegar a las carpetas a las que Cipher tiene permiso. Ahora no.
 - La dirección anterior ya no se usa. Si tenías la aplicación instalada, desinstálala e instálala desde la nueva.
 - Tus copias, con sus claves, siguen valiendo. El navegador no las recuerda en la dirección nueva: ábrelas una vez con «Abrir una copia» y elige otra vez la carpeta original.
 - Si guardabas un buzón en el navegador, vuelve a abrirlo con su fichero.

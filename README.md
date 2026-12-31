@@ -38,29 +38,55 @@ La clave, siempre por otro camino. Si va en el mismo mensaje, no protege nada.
 
 ## Copias cifradas de una carpeta
 
-En **Copias** eliges una carpeta tuya, por ejemplo la de fotos, y otra donde dejar la copia, por ejemplo la que sincroniza Google Drive. Cipher deja allí cada fichero en su propio `.enc`. Cuando pulsas **Actualizar**, solo cifra lo nuevo y lo que haya cambiado. Si activas **Cifrar automáticamente lo nuevo**, lo hace solo mientras tengas la copia abierta.
+Tú sigues usando tu carpeta de siempre, sin cifrar. Cipher deja en otra una copia cifrada, por ejemplo en la que sincroniza Google Drive, OneDrive o Dropbox, con cada fichero en su propio `.enc`. Después solo cifra lo nuevo y lo que haya cambiado.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/copia-uv.png">
   <img src="docs/capturas/copia.png" alt="La copia cifrada de una carpeta: qué carpeta sigue sin cifrar y cuál está cifrada, el botón para actualizarla y la lista de ficheros">
 </picture>
 
+### Hacerla
+
+En un ordenador, con Chrome o Edge:
+
+1. En **Copias**, pulsa **Qué proteger** y elige la carpeta con tus ficheros. Tiene que estar fuera de la nube: si está dentro, se sube también sin cifrar.
+2. Pulsa **Dónde dejarla** y elige otra, por ejemplo «Mi unidad» de Google Drive. Dentro se creará una que se llama «Copia de…».
+3. Escribe una clave, o deja que Cipher cree una frase, y pulsa **Hacer la copia**.
+4. Al terminar, apunta la clave o imprime la hoja de recuperación.
+
+Para ponerla al día, pulsa **Actualizar**. Si activas **Cifrar automáticamente lo nuevo**, lo hace sola mientras la tengas abierta.
+
+### Verla en el móvil
+
+1. En **Copias**, pulsa **Elegir la carpeta**.
+2. En Android, abre el menú ☰ de la ventana que sale y toca tu nube, por ejemplo Drive. Entra en la carpeta «Copia de…», pulsa **Usar esta carpeta** y acepta el permiso que pide.
+3. Escribe la clave de la copia.
+
+Si la nube no deja elegir la carpeta, se pueden marcar sus ficheros. Y con **Guardar en este dispositivo**, la copia queda en el móvil, cifrada, y se abre también sin conexión.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/movil-uv.png">
+  <img src="docs/capturas/movil.png" alt="En el móvil: los pasos para elegir la carpeta de la copia, las fotos de una de sus carpetas en miniatura y una de ellas abierta">
+</picture>
+
+### Lo que conviene saber
+
+- **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia, y puede volver a su sitio. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
+- **Sigue a tus ficheros.** Si los mueves o les cambias el nombre, en la copia también cambian, sin volver a cifrarlos.
+- **Se ve sin sacarlo.** Fotos en miniatura y en grande, carpetas y un buscador por nombre, tipo y fecha. Se descifra en memoria solo lo que miras.
+- Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta.
+- Puedes tener varias copias, cambiarles la clave y mover las carpetas de sitio.
+- Lo que elimines se borra también de tu carpeta original, siempre preguntando.
+- Hacer copias necesita Chrome o Edge en un ordenador. Verlas, no: también se puede con Firefox, con Safari y en el móvil.
+- Los accesos directos de Windows no se copian: el navegador no deja leerlos.
+- El fichero descargado no recuerda tus copias; la web y la aplicación instalada, sí. [Por qué](docs/SEGURIDAD.md#la-web-o-el-fichero).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/galeria-uv.png">
   <img src="docs/capturas/galeria.png" alt="Las fotos de una copia cifrada, en miniatura y separadas por meses, con el buscador y los filtros encima">
 </picture>
 
-- La carpeta original se queda como está, sin cifrar. No la pongas dentro de la que se sube a la nube.
-- **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia, y puede volver a su sitio. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
-- **Sigue a tus ficheros.** Si los mueves o les cambias el nombre, en la copia también cambian, sin volver a cifrarlos.
-- **Se ve sin sacarlo.** Fotos en miniatura y en grande, carpetas y un buscador por nombre, tipo y fecha. Se descifra en memoria solo lo que miras.
-- Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta.
-- **En el móvil también se ve.** Elige a la vez `indice.enc` y los ficheros de la copia, desde la propia aplicación.
-- Puedes tener varias copias, cambiarles la clave y mover las carpetas de sitio.
-- Lo que elimines se borra también de tu carpeta original, siempre preguntando.
-- Hacer copias necesita Chrome o Edge en un ordenador. Abrirlas, no.
-- Los accesos directos de Windows no se copian: el navegador no deja leerlos.
-- El fichero descargado no recuerda tus copias; la web y la aplicación instalada, sí. [Por qué](docs/SEGURIDAD.md#la-web-o-el-fichero).
+La **Ayuda** de la propia aplicación tiene los pasos de todo lo demás: recuperar ficheros, mandar algo cifrado, recibir con un buzón, instalarla…
 
 ## Qué protección da
 
@@ -108,7 +134,7 @@ La clave se pide por teclado. Para programarlo, usa la variable `CIPHER_PASSWORD
 
 ## Licencia
 
-[MIT](LICENSE) © 2026 Rafael Karino Arillo ([rkarillo-tech](https://github.com/rkarillo-tech)). Puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales, si conservas el aviso. Es un proyecto personal y se ofrece tal cual, sin garantía. Lleva dentro el trabajo de otras personas: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE) © 2026 Rafael Karino Arillo ([rkarillo-tech](https://github.com/rkarillo-tech)). Puedes usarlo, copiarlo, modificarlo y distribuirlo, también con fines comerciales, si conservas el aviso. Se ofrece tal cual, sin garantía. Lleva dentro el trabajo de otras personas: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Para desarrolladores
 
@@ -120,6 +146,7 @@ src/worker.js      el motor en segundo plano
 src/guilloche.js   los sellos
 src/comun/         piezas que comparten la aplicación y los sobres
 src/app/           la aplicación, por orden de carga
+src/ayuda.html     los textos de la Ayuda
 src/sobre/         la pantalla de los sobres
 src/web.js, sw.js, manifest.webmanifest   solo para la versión de la web
 vendor/            bibliotecas, letra y listas, con sus licencias (se regeneran con tools/)

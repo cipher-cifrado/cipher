@@ -1,5 +1,5 @@
 /* ---------- Lo que hay en la copia: carpetas, miniaturas y buscador ----------
- * Sirve para una copia con su carpeta, para el índice suelto (s.loose) y para lo que haya en un cifrado abierto (s.session,
+ * Sirve para una copia con su carpeta, para la que solo se lee (s.loose) y para lo que haya en un cifrado abierto (s.session,
  * con la lista en s.entries).
  * s.look recuerda cómo se está mirando, para que siga igual al actualizar la copia o al volver a esta pantalla.
  * Los nombres salen del índice, ya descifrado. Las miniaturas, de los ficheros: se descifra el que se ve en pantalla y,
@@ -23,6 +23,7 @@ const BATCH = 120; // cuántos se ponen de golpe. Los siguientes, al ir bajando
 const KEEP = matchMedia('(pointer: coarse)').matches ? 100 : 300; // miniaturas que se guardan
 const THUMB = 320; // píxeles de lado
 const THUMB_FROM = 4e7; // de un fichero mayor no se hace miniatura: habría que descifrarlo entero
+const onData = () => { const n = navigator.connection; return !!n && (n.saveData || n.type === 'cellular'); }; // cada miniatura descarga la foto entera
 const monthYear = (ms) => { const t = new Date(ms).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 
 /* Una imagen, o el principio de un vídeo, en un cuadrado pequeño. */
@@ -147,13 +148,15 @@ function explorer(s) {
     all.forEach((f, i) => { const d = new Date(f.mtime); Object.assign(f, { n: i, year: d.getFullYear(), month: d.getMonth() }); });
     if (look.picked) for (const p of look.picked) if (!c.files.has(p)) look.picked.delete(p);
     const ready = all.filter((f) => hasEnc(s, f));
-    if (!look.view) look.view = ready.filter((f) => f.group === 'foto').length > ready.length / 3 ? 'mosaico' : 'lista';
+    if (!look.view) look.view = ready.filter((f) => f.group === 'foto').length > ready.length / 3 && !(c.distant && onData()) ? 'mosaico' : 'lista';
     while (look.folder && !all.some((f) => f.name.startsWith(look.folder))) look.folder = look.folder.slice(0, look.folder.lastIndexOf('/', look.folder.length - 2) + 1); // ya no está
   }
+  const goUp = () => go(folderOf(look.folder.slice(0, -1)));
   function go(folder) {
     const from = look.folder;
     look.folder = folder;
     fill();
+    backButton(s, goUp);
     const back = $$('.carpeta .abre', list).find((b) => from.startsWith(b.dataset.ruta)); // al volver, la carpeta de la que se sale
     const here = back || $('[aria-current]', crumbs);
     if (here) here.focus({ preventScroll: true });
@@ -206,7 +209,7 @@ function explorer(s) {
     if (look.view === 'mosaico') {
       const see = hasEnc(s, f) && previewKind(f.name, f.size);
       return el('li', null, see ? el('button', { type: 'button', class: 'abre', 'aria-label': 'Ver ' + name, title: f.name, onclick: () => preview(i, reader, s.files) }, picture(f)) : el('span', { class: 'abre', title: f.name }, picture(f)),
-        el('div', { class: 'rotulo' }, el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', title: risky, text: 'Puede ejecutar programas' }) : el('small', { text: s.loose && !hasEnc(s, f) ? 'Sin elegir' : gone ? 'Solo en la copia' : bytes(f.size) })), clock(f, name), fileButtons(f, name, reader, null)));
+        el('div', { class: 'rotulo' }, el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', title: risky, text: 'Puede ejecutar programas' }) : el('small', { text: !hasEnc(s, f) ? (c.kept ? 'Sin guardar' : 'Sin elegir') : gone ? 'Solo en la copia' : bytes(f.size) })), clock(f, name), fileButtons(f, name, reader, null)));
     }
     return el('li', null, el('span', { class: warn ? 'ojo' : '' }, icon(warn ? 'aviso' : GROUPS[f.group][1])), el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', text: risky }) : el('small', { text: s.loose && !hasEnc(s, f) ? baseName(f.enc) : (cut > 0 && filtering() ? f.name.slice(0, cut) : dateTime(f.mtime)) + (gone ? '. Ya solo está en la copia' : '') })), el('span', { class: 'cuanto', text: bytes(f.size) }),
       clock(f, name), fileButtons(f, name, reader, () => preview(i, reader, s.files)),
@@ -262,7 +265,7 @@ function explorer(s) {
     order.value = look.order;
     list.classList.toggle('mosaico', look.view === 'mosaico');
     list.classList.toggle('eligiendo', !!look.picked);
-    views.hidden = !!(s.loose && !c.given);
+    views.hidden = !!(s.loose && !c.readable);
     [...views.children].forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (look.view === 'mosaico'))));
 
     // --- lo que cumple
@@ -278,9 +281,10 @@ function explorer(s) {
     const totals = {};
     for (const f of found) totals[f.group] = (totals[f.group] || 0) + 1;
     const present = Object.keys(GROUPS).filter((g) => totals[g] || look.kind === g);
-    const chosen = s.loose && c.given ? all.filter((f) => hasEnc(s, f)).length : 0;
+    const some = s.loose ? all.filter((f) => hasEnc(s, f)).length : 0;
+    const chosen = some < all.length ? some : 0; // si están todos, no hace falta el filtro
     kinds.hidden = present.length < 2 && !look.kind && !chosen;
-    const have = el('button', { type: 'button', class: 'b chico', 'aria-pressed': String(look.have), onclick: (e) => { const again = document.activeElement === e.currentTarget; look.have = !look.have; fill(); if (again) kinds.firstChild.focus(); } }, icon('bien'), el('span', { text: 'Los elegidos' }), el('small', { text: nf(chosen, 0) }));
+    const have = el('button', { type: 'button', class: 'b chico', 'aria-pressed': String(look.have), onclick: (e) => { const again = document.activeElement === e.currentTarget; look.have = !look.have; fill(); if (again) kinds.firstChild.focus(); } }, icon('bien'), el('span', { text: c.kept ? 'Los guardados' : 'Los elegidos' }), el('small', { text: nf(chosen, 0) }));
     kinds.replaceChildren(...(chosen ? [have] : []), ...[['', 'Todo', found.length], ...present.map((g) => [g, GROUPS[g][0], totals[g] || 0])].map(([g, label, n]) => el('button', { type: 'button', class: 'b chico', 'aria-pressed': String(look.kind === g), onclick: (e) => { const again = document.activeElement === e.currentTarget; look.kind = g; fill(); if (again) $$('[aria-pressed=true]', kinds).pop().focus(); } }, el('span', { text: label }), el('small', { text: nf(n, 0) }))));
     match = look.kind ? found.filter((f) => f.group === look.kind) : found;
 
@@ -303,9 +307,9 @@ function explorer(s) {
     const names = [c.name, ...parts].map((n) => n.replace(HIDDEN, ''));
     crumbs.replaceChildren(...names.map((name, i) => (i === names.length - 1 ? el('b', { 'aria-current': 'page', tabindex: '-1', text: name }) : [el('button', { type: 'button', class: 'b texto', text: name, onclick: () => go(parts.slice(0, i).map((p) => p + '/').join('')) }), icon('sigue')])).flat());
 
-    const some = folders.size && s.files.length ? ' y ' : '';
+    const and = folders.size && s.files.length ? ' y ' : '';
     count.textContent = filtering() ? (match.length ? plural(match.length, 'fichero encontrado', 'ficheros encontrados') + ' (' + bytes(match.reduce((a, f) => a + f.size, 0)) + ')' : 'No hay nada así') + (look.folder ? ' en «' + parts[parts.length - 1] + '».' : '.')
-      : !all.length ? 'Todavía no hay nada.' : (folders.size ? plural(folders.size, 'carpeta', 'carpetas') : '') + some + (s.files.length ? plural(s.files.length, 'fichero', 'ficheros') : '') + '.';
+      : !all.length ? 'Todavía no hay nada.' : (folders.size ? plural(folders.size, 'carpeta', 'carpetas') : '') + and + (s.files.length ? plural(s.files.length, 'fichero', 'ficheros') : '') + '.';
     actions.replaceChildren(...[
       filtering() ? button('Quitar los filtros', () => { Object.assign(look, { query: '', kind: '', have: false, date: '', month: '', from: '', to: '' }); search.value = from.value = to.value = ''; fill(); search.focus(); }, { class: 'b chico' }) : null,
       filtering() && look.folder ? button('Buscar en toda la copia', () => { look.folder = ''; fill(); search.focus(); }, { class: 'b chico' }) : null,
@@ -314,7 +318,7 @@ function explorer(s) {
     paintPicks();
 
     // --- y la lista
-    if (!s.loose || c.given) s.thumbs = s.thumbs || new Thumbs(s);
+    if (!s.loose || c.readable) s.thumbs = s.thumbs || new Thumbs(s);
     if (s.thumbs) s.thumbs.wanted.clear();
     seen.disconnect();
     more.disconnect();
@@ -338,9 +342,10 @@ function explorer(s) {
   to.value = look.to;
 
   read();
-  const node = el('section', { class: 'bloque explorador resultado' }, el('div', { class: 'fila entre' }, el('h3', { text: s.session ? plural(all.length, 'fichero', 'ficheros') + ', ' + bytes(all.reduce((a, f) => a + f.size, 0)) : 'Lo que hay en la copia' }), el('div', { class: 'fila' }, all.length ? pick : null, views)),
-    all.length ? el('div', { class: 'buscador' }, search, date, month, order) : null, all.length ? between : null, kinds, crumbs, count, picks, list, actions);
+  const head = s.loose ? null : el('div', { class: 'fila entre' }, el('h3', { text: s.session ? plural(all.length, 'fichero', 'ficheros') + ', ' + bytes(all.reduce((a, f) => a + f.size, 0)) : 'Lo que hay en la copia' }), el('div', { class: 'fila' }, all.length ? pick : null, views));
+  const node = el('section', { class: 'bloque explorador resultado' + (head ? '' : ' seguido'), 'aria-label': head ? null : 'Lo que hay en la copia' }, head,
+    all.length ? el('div', { class: 'buscador' }, search, date, month, order) : null, all.length ? between : null, kinds, crumbs, head ? count : el('div', { class: 'cuenta' }, count, views), picks, list, actions);
   if (!all.length) kinds.hidden = true;
   fill();
-  return { node, refresh() { read(); fill(); }, restore() { const was = look.places.get(look.at); if (was) list.scrollTop = was.top; } };
+  return { node, refresh() { read(); fill(); }, watchBack() { backButton(s, goUp); }, restore() { const was = look.places.get(look.at); if (was) list.scrollTop = was.top; } };
 }

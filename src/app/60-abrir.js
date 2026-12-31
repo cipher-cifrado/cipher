@@ -29,6 +29,7 @@ async function openNow() {
       task.check();
       progress.id = item.info.id;
       try {
+        item.file = await near(item.file);
         const p = await openForgiving(motor, item, cred, caches, task);
         p.item = item;
         p.notes = [];
@@ -145,7 +146,7 @@ async function during(title, size, work, done, s = S.session) {
     if (e.code === 'ABORTED') { startOver(); toast('Cancelado. El paquete se ha cerrado.'); return null; }
     toast(explain(e));
     return null;
-  } finally { if (!small) { endTask(); if (s.copy && !s.loose) show('copias'); else if (S.session) show('resultado'); } }
+  } finally { if (!small) { endTask(); if (s.copy) show('copias'); else if (S.session) show('resultado'); } }
 }
 /* Lee un fichero de lo que está abierto. En una copia cada uno está en su .enc: se abre, se lee y se cierra. */
 async function reading(s, f, work) {
