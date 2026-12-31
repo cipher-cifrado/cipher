@@ -159,7 +159,7 @@ Los nombres del índice vienen de fuera: antes de usarlos como rutas hay que qui
 
 **Mensaje.** El fichero en Base64, en líneas de 64 caracteres, entre `-----BEGIN CIPHER MESSAGE-----` y `-----END CIPHER MESSAGE-----`. Al leerlo se ignoran los espacios y las marcas `>` de los correos.
 
-**Enlace.** `https://rkarillo-tech.github.io/cipher/#m=` y el fichero en Base64 para URL, sin relleno. Lo que va detrás de `#` no se manda al servidor.
+**Enlace.** `https://cipher-cifrado.github.io/cipher/#m=` y el fichero en Base64 para URL, sin relleno. Lo que va detrás de `#` no se manda al servidor.
 
 **Sobre.** Un HTML con el motor de Cipher y el fichero en Base64 dentro de `<script type="text/plain" id="contenido">`.
 

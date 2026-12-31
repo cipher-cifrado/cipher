@@ -521,7 +521,7 @@ def t_buzon(c, d):
     ok("el fichero va cifrado", nombre == "Buzón de Gestoría Ñ.enc" and buzon[:5] == b"BCPH\x03", nombre)
     enlace = a.p.text_content("#v-buzon .mensaje")
     sello = a.p.text_content("#v-buzon .numero")
-    ok("el enlace apunta a la web", enlace.startswith("https://rkarillo-tech.github.io/cipher/#para="), enlace[:60])
+    ok("el enlace apunta a la web", enlace.startswith("https://cipher-cifrado.github.io/cipher/#para="), enlace[:60])
     a.p.close()
 
     b = App(c, APP + "#" + enlace.split("#")[1])  # otra persona

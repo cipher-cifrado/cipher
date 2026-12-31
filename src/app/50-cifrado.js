@@ -1,5 +1,5 @@
 /* ---------- Resultado de cifrar ---------- */
-const APP_URL = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^/]*$/, '') : 'https://rkarillo-tech.github.io/cipher/';
+const APP_URL = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^/]*$/, '') : 'https://cipher-cifrado.github.io/cipher/';
 const MAX_LINK = 6000;
 const MAX_ENVELOPE = 5e7;
 

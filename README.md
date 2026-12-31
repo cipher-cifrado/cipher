@@ -2,7 +2,7 @@
 
 Cifra mensajes y ficheros sin que salgan de tu equipo. Es una sola página: no hay cuentas, ni servidores, ni nada que instalar.
 
-### [Abrir Cipher](https://rkarillo-tech.github.io/cipher/)  o  [descargarlo](https://github.com/rkarillo-tech/cipher/releases/latest/download/cipher.html) y usarlo sin conexión
+### [Abrir Cipher](https://cipher-cifrado.github.io/cipher/)  o  [descargarlo](https://github.com/cipher-cifrado/cipher/releases/latest/download/cipher.html) y usarlo sin conexión
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/cifrado-uv.png">
@@ -89,7 +89,7 @@ Con qué está cifrada cada cosa se ve también en la aplicación. De qué no pr
 
 ## Desde la terminal
 
-`cipher.py` hace lo mismo que la página y solo necesita `pip install cryptography`. En Windows hay también un ejecutable que no necesita Python, en [Releases](https://github.com/rkarillo-tech/cipher/releases).
+`cipher.py` hace lo mismo que la página y solo necesita `pip install cryptography`. En Windows hay también un ejecutable que no necesita Python, en [Releases](https://github.com/cipher-cifrado/cipher/releases).
 
 ```bash
 python3 cipher.py encrypt informe.pdf                      # informe.pdf.enc

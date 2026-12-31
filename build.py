@@ -152,7 +152,7 @@ def envelope():
 
 
 # Solo en la web: lo que la hace instalable y lo que enseñan WhatsApp y compañía al compartir el enlace
-SITE = "https://rkarillo-tech.github.io/cipher/"
+SITE = "https://cipher-cifrado.github.io/cipher/"
 WEB_HEAD = """<link rel="manifest" href="manifest.webmanifest">
 <meta property="og:title" content="Cipher">
 <meta property="og:description" content="Cifra y abre mensajes y ficheros sin que salgan de tu equipo.">
@@ -194,7 +194,7 @@ def page(web):
     if web:
         values["WEB"] = code["web"]
     out = fill(template, values)
-    notice = "<!--\n  Cipher %s. Cifra y abre mensajes y ficheros sin que salgan de tu equipo.\n  https://github.com/rkarillo-tech/cipher\n\n%s\n\n" \
+    notice = "<!--\n  Cipher %s. Cifra y abre mensajes y ficheros sin que salgan de tu equipo.\n  https://github.com/cipher-cifrado/cipher\n\n%s\n\n" \
              "  Lleva dentro trabajo de otras personas: véase «Licencia y créditos», al final de la Ayuda.\n-->\n" \
              % (version, "\n".join(("  " + line).rstrip() for line in LICENSE.splitlines()))
     assert "--" not in notice[4:-4]
