@@ -1,5 +1,15 @@
 # Cambios
 
+## 2.5.2
+
+- La web pide a los buscadores, como Google, que no la incluyan en sus resultados. Lo demás es igual que en la 2.5.1: si usas el fichero descargado, no hace falta cambiarlo.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.5.1
 
 Cipher tiene dirección propia: **https://cipher-cifrado.github.io/cipher/**

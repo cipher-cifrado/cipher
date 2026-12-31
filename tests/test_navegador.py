@@ -1731,6 +1731,7 @@ def t_web(c, d):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = "http://127.0.0.1:%d/cipher/" % srv.server_port
     a = App(c, base)
+    ok("pide a los buscadores que no la incluyan", a.p.get_attribute("meta[name=robots]", "content") == "noindex")
     m = c.new_cdp_session(a.p).send("Page.getAppManifest")
     ok("el manifiesto es correcto", m["url"].endswith("manifest.webmanifest") and not m["errors"], m["errors"])
     a.espera("async () => { await navigator.serviceWorker.ready; return !!navigator.serviceWorker.controller; }")
