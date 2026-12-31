@@ -20,7 +20,7 @@ Lo más habitual:
 
 La clave se pide por teclado. En scripts: variable CIPHER_PASSWORD o --password-file FICHERO.
 
-Licencia MIT, © 2026 Rafael Karino Arillo. https://github.com/rkarillo-tech/cipher
+Licencia MIT, © 2026 Rafael Karino Arillo. https://github.com/cipher-cifrado/cipher
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.5.0"
+VERSION = "2.5.1"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)
@@ -1237,7 +1237,7 @@ def cmd_text_decrypt(a) -> None:
     sys.stdout.flush()
 
 
-APP_URL = "https://rkarillo-tech.github.io/cipher/"
+APP_URL = "https://cipher-cifrado.github.io/cipher/"
 
 
 def cmd_mailbox_new(a) -> None:

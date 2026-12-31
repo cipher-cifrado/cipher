@@ -68,7 +68,7 @@ Al usar la web confías en que GitHub sirva cada vez el mismo código. Con el fi
 
 A cambio, en un navegador todas las páginas abiertas desde el disco comparten el almacenamiento y los permisos. Si Cipher recordase ahí el acceso a tus carpetas, otra página guardada en tu ordenador, como el adjunto de un correo, podría leerlas mientras lo tienes abierto. Por eso el fichero descargado no recuerda las copias. (La versión 2.1.0 sí lo hacía. La 2.2.0 borra lo que hubiera guardado.)
 
-En la web, el almacenamiento y los permisos son comunes a todas las páginas de `rkarillo-tech.github.io`. Son del mismo autor, pero un fallo grave en otra de ellas podría alcanzar a Cipher mientras tenga permiso para usar tus carpetas.
+En la web, el almacenamiento y los permisos son comunes a todas las páginas de una misma dirección. Por eso Cipher tiene la suya, `cipher-cifrado.github.io`, y en ella no se publica nada más. (Hasta la 2.5.0 estaba en `rkarillo-tech.github.io`, con otras aplicaciones del mismo autor.)
 
 ## Comprobar que tu copia es buena
 
@@ -84,6 +84,6 @@ También puedes construirla tú. `python3 build.py` no necesita instalar nada y 
 
 ## Avisar de un fallo
 
-Si encuentras un problema de seguridad, abre un [aviso en GitHub](https://github.com/rkarillo-tech/cipher/issues/new) que diga solo eso, sin los detalles, para poder arreglarlo antes de que se conozca.
+Si encuentras un problema de seguridad, abre un [aviso en GitHub](https://github.com/cipher-cifrado/cipher/issues/new) que diga solo eso, sin los detalles, para poder arreglarlo antes de que se conozca.
 
 Nadie ajeno al proyecto ha auditado Cipher de forma profesional. Si te juegas mucho, tenlo en cuenta.

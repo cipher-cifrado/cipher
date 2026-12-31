@@ -1,5 +1,21 @@
 # Cambios
 
+## 2.5.1
+
+Cipher tiene dirección propia: **https://cipher-cifrado.github.io/cipher/**
+
+- Antes la compartía con otras aplicaciones del mismo autor, y para el navegador eran una sola. Un fallo en otra podía llegar a las carpetas a las que Cipher tiene permiso. Ahora no.
+- La dirección anterior ya no se usa. Si tenías la aplicación instalada, desinstálala e instálala desde la nueva.
+- Tus copias, con sus claves, siguen valiendo. El navegador no las recuerda en la dirección nueva: ábrelas una vez con «Abrir una copia» y elige otra vez la carpeta original.
+- Si guardabas un buzón en el navegador, vuelve a abrirlo con su fichero.
+- Lo demás es igual que en la 2.5.0.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.5.0
 
 Las copias siguen a tus ficheros cuando los mueves, y lo que borras puede volver a su sitio. El visor amplía las fotos, y se ve con qué está cifrada cada cosa. Las copias que ya tengas valen tal como están.
