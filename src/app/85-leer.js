@@ -198,8 +198,9 @@ async function give(s, list) {
   let error = null;
   const take = (f, file) => { c.given = c.given || new Map(); c.given.set(f.file, file); found.push(f); };
   for (const { file, path } of list) {
-    if (file.name === INDEX || file.name === LAST_INDEX || !/\.enc$/i.test(file.name)) continue;
+    if (file.name === INDEX || !/\.enc$/i.test(file.name)) continue;
     const f = (placed && exact.get(path)) || named.get(file.name);
+    if (!f && file.name === LAST_INDEX) continue;
     if (f) take(f, file); else odd.push(file);
   }
   if (all.some((f) => !c.has(f.file))) for (const [n, file] of odd.entries()) try {
@@ -282,8 +283,9 @@ async function keepHere(s) {
   const id = C.hex(c.id);
   const list = [...c.files].map(([path, f]) => Object.assign({ path }, f)).filter((f) => c.has(f.file));
   const had = s.shelf ? await keptState(c, s.shelf.dir) : new Map();
-  const good = new Map([...had.values()].map((f) => [f.file, f.size + '|' + f.mtime]));
-  const isGood = (f) => good.get(f.file) === f.size + '|' + f.mtime;
+  const mark = (f) => [f.size, f.mtime, f.made || ''].join('|');
+  const good = new Map([...had.values()].map((f) => [f.file, mark(f)]));
+  const isGood = (f) => good.get(f.file) === mark(f);
   const todo = list.filter((f) => !isGood(f));
   const size = todo.reduce((a, f) => a + f.size, 0);
   const { quota, usage } = await navigator.storage.estimate().catch(() => ({}));

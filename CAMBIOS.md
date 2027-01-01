@@ -1,5 +1,22 @@
 # Cambios
 
+## 2.7.1
+
+Arreglos en las copias, a partir de una segunda revisión. Las que ya tengas valen tal como están, y el formato no cambia.
+
+- **Un fichero llamado `indice anterior` ya no choca con el índice de respaldo** de la 2.7.0. Pasaba solo con los nombres a la vista, y se podía perder si después se borraba el original. Las copias que tengan ese sitio ocupado se arreglan solas al actualizarlas.
+- **Antes de eliminar un original se compara entero con su copia.** Si no son iguales, no se borra, aunque coincidan el tamaño y la fecha.
+- **Si se pierde la última versión de un fichero y queda una anterior,** el aviso sigue ahí hasta que lo quites.
+- **Si el índice desaparece o vuelve atrás con la copia abierta,** Cipher deja de escribir y pregunta. Antes solo lo miraba al abrirla.
+- **Lo guardado en el móvil** se entera también de los cambios que no varían ni el tamaño ni la fecha.
+- Si se usa el índice de la vez anterior, dice de cuándo es. Y avisa si no ha podido guardarlo.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.7.0
 
 Copias más fiables. Corrige lo que salió al revisar la 2.6.1. Las copias que ya tengas valen tal como están, y el formato no cambia.
