@@ -1003,10 +1003,10 @@ class Copias(App):
 
 # La nube, como la da el móvil: la lista de una carpeta sale a medias las primeras veces, y los ficheros solo se dejan leer seguidos
 NUBE = """(() => {
-  window.nube = { vueltas: 2, leidos: [] };
+  window.nube = { vueltas: 2, leidos: [], fallan: new Set(), callan: new Set() };
   const vistas = new Map();
-  const seguido = (f) => ({ name: f.name, size: f.size, lastModified: f.lastModified, arrayBuffer: () => f.arrayBuffer(), stream: () => (nube.atasco ? new ReadableStream() : f.stream()), slice() { throw new DOMException('solo seguido', 'NotReadableError'); } });
-  const lejos = (h, ruta) => (h.kind === 'file' ? { kind: 'file', name: h.name, getFile: async () => { nube.leidos.push(h.name); if (nube.corte && h.name !== 'indice.enc') throw new DOMException('', 'NotReadableError'); return seguido(await h.getFile()); } } : { kind: 'directory', name: h.name,
+  const seguido = (f) => ({ name: f.name, size: f.size, lastModified: f.lastModified, arrayBuffer: () => (nube.callan.has(f.name) ? new Promise(() => {}) : f.arrayBuffer()), stream: () => (nube.atasco ? new ReadableStream() : f.stream()), slice() { throw new DOMException('solo seguido', 'NotReadableError'); } });
+  const lejos = (h, ruta) => (h.kind === 'file' ? { kind: 'file', name: h.name, getFile: async () => { nube.leidos.push(h.name); if ((nube.corte && h.name !== 'indice.enc') || nube.fallan.has(h.name)) throw new DOMException('', 'NotReadableError'); return seguido(await h.getFile()); } } : { kind: 'directory', name: h.name,
     async *values() {
       const n = (vistas.get(ruta) || 0) + 1;
       vistas.set(ruta, n);
@@ -1470,6 +1470,45 @@ def t_movil(c, d):
     pon_al_dia()
     a.espera("() => document.querySelector('#voz').textContent === 'Guardada en este dispositivo.' && !!S.copy && !S.task && !!S.copy.copy.kept")
     ok("y luego se pone al día", a.todos() == {"nota.txt": "hola otra vez", "Viaje/playa.txt": "la playa"}, a.todos())
+    a.cierra()
+    pc.cierra()
+
+
+def t_miniaturas(c, d):
+    """Las miniaturas de una copia que está en la nube, cuando la nube falla o se queda callada (solo Chromium)"""
+    if c.browser.browser_type.name != "chromium":
+        return
+    pc = Copias(c)
+    pc.haz("""for (let k = 0; k < 24; k++) { const cv = new OffscreenCanvas(400, 300), g = cv.getContext('2d'); g.fillStyle = `hsl(${k * 15} 70% 50%)`; g.fillRect(0, 0, 400, 300);
+      await pon('Cosas/f' + String(k).padStart(2, '0') + '.jpg', await cv.convertToBlob({ type: 'image/jpeg' })); }""")
+    pc.mete({"g.jpg": "esto no es una foto"})
+    pc.crea()
+    a = Movil(c)
+    p = a.p
+    a.sincroniza(pc)
+    a.lista_copias()
+    p.click("#v-copias >> text=/^Elegir la carpeta$/")
+    a.ventana()
+    enc = pc.haz("return Object.fromEntries([...S.copy.copy.files].map(([n, f]) => [n, f.file]))")
+    a.haz("for (const n of a[0]) nube.fallan.add(n); for (const n of a[1]) nube.callan.add(n)", [enc["f01.jpg"], enc["f02.jpg"]], [enc["f03.jpg"], enc["f04.jpg"], enc["f05.jpg"]])
+    a.pide(CLAVE)
+    a.lista()
+    con = lambda: a.haz("return $$('.explorador .hueco').filter((x) => $('canvas', x)).map((x) => x.file.name)")
+    viene = lambda: a.haz("return $$('.explorador .hueco.viene').map((x) => x.file.name)")
+    a.espera("() => $$('.explorador .hueco canvas').length >= 1")
+    time.sleep(1)
+    ok("las que no llegan se quedan esperando, con su marca", con() == ["f00.jpg"] and {"f01.jpg", "f02.jpg", "f03.jpg", "f04.jpg", "f05.jpg"} <= set(viene()), (con(), viene()))
+    a.haz("nube.fallan.clear()")
+    a.espera("() => $$('.explorador .hueco canvas').length >= 5", segundos=40)
+    ok("la que falla se vuelve a pedir, y la que calla deja pasar a las demás", {"f00.jpg", "f01.jpg", "f02.jpg", "f06.jpg", "f07.jpg"} <= set(con()), con())
+    a.haz("nube.callan.clear()")
+    a.espera("() => ['f03.jpg', 'f04.jpg', 'f05.jpg'].every((n) => $$('.explorador .hueco').find((x) => x.file.name === n).querySelector('canvas'))", segundos=60)
+    ok("y la que calla también se vuelve a pedir", True)
+    a.haz("const l = $('.explorador .lista'); for (let y = 0; y <= l.scrollHeight; y += 200) { l.scrollTop = y; await new Promise((r) => setTimeout(r, 150)); }")
+    a.espera("() => $$('.explorador .hueco canvas').length === 24")
+    a.espera("() => !$('.explorador .hueco.viene')")
+    ok("al bajar salen todas, y de la que no es una foto se queda el dibujo", sorted(con()) == ["f%02d.jpg" % k for k in range(24)], con())
+    ok("cada una se descarga una vez, más las que se vuelven a pedir", a.haz("return [nube.leidos.filter((n) => n === a[0]).length, nube.leidos.filter((n) => n === a[1]).length, S.copy.thumbs.motors.length, S.copy.thumbs.doing.size]", enc["f09.jpg"], enc["g.jpg"]) == [1, 1, 3, 0], a.haz("return nube.leidos.length"))
     a.cierra()
     pc.cierra()
 

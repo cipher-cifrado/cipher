@@ -1,5 +1,20 @@
 # Cambios
 
+## 2.6.1
+
+Arregla las miniaturas que no salían al ver en el móvil una copia que está en la nube. Las copias que ya tengas valen tal como están.
+
+- **La que falla se vuelve a pedir** mientras siga en pantalla. Antes se daba por perdida hasta cerrar la copia.
+- **La que no contesta deja pasar a las demás.** Antes, si se atascaban unas pocas, ya no salía ninguna más.
+- **Se ve cuáles están de camino:** una raya se mueve en su hueco.
+- La Ayuda explica cómo van saliendo, en «Ver una copia en el móvil o en la tableta».
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python. Solo cambia el número de versión.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.6.0
 
 Las copias se abren en el móvil eligiendo su carpeta, y se pueden guardar en él. La Ayuda va ahora paso a paso. Las copias que ya tengas valen tal como están.
