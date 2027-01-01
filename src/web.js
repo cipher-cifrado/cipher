@@ -3,15 +3,17 @@
 document.body.dataset.web = '';
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(trusted.createScriptURL('sw.js')).catch(() => {}); // sin él, la página funciona igual
-  if (location.search === '?compartido') { // viene del menú «Compartir» del móvil: el contenido está en la memoria del trabajador
+  const shared = /^\?compartido(=\w+)?$/.test(location.search) && location.search.slice(12);
+  if (shared !== false) { // viene del menú «Compartir» del móvil: el contenido está en la memoria del trabajador
     history.replaceState(null, '', location.pathname);
     navigator.serviceWorker.ready.then((r) => {
       const ch = new MessageChannel();
       ch.port1.onmessage = (e) => {
+        if (e.data.lost) { toast('Lo que has compartido no ha llegado. Vuelve a compartirlo.'); return; }
         if (e.data.text) { ui.texto.value = e.data.text; ui.texto.dispatchEvent(new Event('input')); }
         if (e.data.files.length) receive(e.data.files.map((file) => ({ file })));
       };
-      r.active.postMessage('compartido', [ch.port2]);
+      r.active.postMessage({ compartido: shared }, [ch.port2]);
     });
   }
 }

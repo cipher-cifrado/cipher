@@ -37,11 +37,17 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 
 **El sello no es un secreto ni una firma.** Sale de un identificador público. Sirve para no confundirse de fichero. Que nadie lo ha tocado lo garantiza el cifrado, no el dibujo. En los buzones sí es la forma de comprobar que el enlace es auténtico: compara sus 16 cifras con su dueño por otro camino, por ejemplo por teléfono.
 
-**Copias de una carpeta.** Quien vea la copia sabe cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original. El de escritura lo pide si eliminas un fichero que sigue en ella, para borrarlo, o si quieres que uno que falta vuelva a su sitio. Nunca cambia ni sustituye los que ya hay.
+**Copias de una carpeta.** Quien vea la copia sabe cómo se llama su carpeta, cuántos ficheros hay, su tamaño aproximado y cuáles cambian, pero no qué son. El nombre de la carpeta se puede elegir, para que no diga nada. El índice lleva dentro lo necesario para abrir el resto, y va cifrado con la misma clave que ellos. Cipher pide solo permiso de lectura para la carpeta original. El de escritura lo pide si eliminas un fichero que sigue en ella, para borrarlo, o si quieres que uno que falta vuelva a su sitio. Nunca cambia ni sustituye los que ya hay.
 
 Si un virus estropea tus originales, la siguiente actualización no se lleva por delante la copia: los de antes siguen en ella hasta que pidas borrarlos. Si el virus llega también a la carpeta de la copia, solo te queda lo que guarde la nube en su papelera o en su historial.
 
-Alguien que pueda escribir en la copia podría borrar ficheros, y Cipher avisa de los que falten. También podría reponer una versión antigua de uno, y lo detecta «Comprobar que todo se abre». Si repone además un índice antiguo, verías la copia tal como estaba ese día; Cipher lo nota si la última la hiciste desde ese mismo navegador.
+**Qué se da por copiado.** Al actualizar se miran el tamaño y la fecha de cada fichero, no su contenido. Un programa que cambie un fichero sin tocar ninguno de los dos pasaría inadvertido: para eso está «Comparar con tu carpeta», que los lee enteros. «Comprobar que todo se abre» mira solo la copia, y detecta también lo que falta.
+
+Al eliminar un fichero se vuelve a mirar justo antes de borrarlo, y si ha cambiado desde que se hizo la pregunta no se toca. Entre esa mirada y el borrado quedan unas milésimas que el navegador no deja cerrar.
+
+Alguien que pueda escribir en la copia podría borrar ficheros, y Cipher avisa de los que falten. También podría reponer una versión antigua de uno, y lo detecta «Comprobar que todo se abre». Si repone además un índice antiguo, verías la copia tal como estaba ese día; Cipher lo nota si la última la hiciste desde ese mismo navegador, y no escribe nada en ella hasta que le digas qué hacer. Lo mismo si falta el índice: lo más normal es que la nube no haya terminado de sincronizar. Al lado del índice se guarda el de la vez anterior, también cifrado. Se borra al cambiar la clave y al eliminar ficheros.
+
+Dos ordenadores que actualicen a la vez la misma copia no se coordinan entre sí. No se pierde contenido, pero manda el último índice que se suba: es mejor hacerlo desde uno solo cada vez.
 
 Al cambiar la clave de una copia, los ficheros reciben una cerradura nueva, pero su clave interna es la misma. Google Drive y otras nubes guardan un tiempo lo que había antes, y eso se abre con la clave antigua. Si crees que alguien la conoce, haz una copia nueva y borra la anterior.
 
@@ -86,6 +92,6 @@ También puedes construirla tú. `python3 build.py` no necesita instalar nada y 
 
 ## Avisar de un fallo
 
-Si encuentras un problema de seguridad, abre un [aviso en GitHub](https://github.com/cipher-cifrado/cipher/issues/new) que diga solo eso, sin los detalles, para poder arreglarlo antes de que se conozca.
+En [SECURITY.md](../SECURITY.md) está cómo hacerlo en privado.
 
-Nadie ajeno al proyecto ha auditado Cipher de forma profesional. Si te juegas mucho, tenlo en cuenta.
+Nadie ajeno al proyecto ha auditado Cipher de forma profesional. En enero de 2027 se revisó la versión 2.6.1 con otra herramienta de inteligencia artificial, y de ahí salieron los arreglos de la 2.7.0. Esa revisión no evaluó el cifrado. Si te juegas mucho, tenlo en cuenta.

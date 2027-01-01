@@ -67,6 +67,7 @@
     NOT_THIS_COPY: 'Ese fichero no es de esta copia.',
     NOT_THERE: 'No está en la carpeta de la copia. Si es de la nube, puede que aún no haya terminado de subirse.',
     NO_REACH: 'No se ha podido leer. Si está en la nube, comprueba que tienes conexión.',
+    HELD: 'Antes de cambiar nada en esta copia, mira el aviso que sale arriba.',
     BUSY: 'Esta copia ya se está usando en otra pestaña. Espera a que termine.',
     KEY_CHANGED: 'La clave de esta copia se ha cambiado desde otro sitio. Ciérrala y ábrela con la nueva.',
     PARAMS: 'Faltan datos para cifrar.',

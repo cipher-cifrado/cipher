@@ -973,7 +973,8 @@ class Copias(App):
         return self.hecho()
 
     def actualiza(self) -> str:
-        return self.pulsa("Actualizar la copia")
+        """Pone la copia al día. Si Cipher no escribe en ella hasta que se le diga, se le dice."""
+        return self.pulsa("Seguir con esta" if self.p.evaluate("() => S.copy.copy.held") else "Actualizar la copia")
 
     def comprueba(self) -> bool:
         self.pulsa("Comprobar que todo se abre")
@@ -998,7 +999,8 @@ class Copias(App):
           m.close(); return o;""")
 
     def nube(self, carpeta="Nube/Copia de Cosas") -> dict:
-        return self.haz("return await mira(a[0])", carpeta)
+        """Lo que hay en la carpeta de la copia, menos el índice de la vez anterior."""
+        return {n: x for n, x in self.haz("return await mira(a[0])", carpeta).items() if n != "indice anterior.enc"}
 
 
 # La nube, como la da el móvil: la lista de una carpeta sale a medias las primeras veces, y los ficheros solo se dejan leer seguidos
@@ -1125,7 +1127,7 @@ def t_copias(c, d):
     ok("detecta los cambiados de sitio y el que falta", p.locator("#v-copias .aviso li").count() == 3, p.text_content("#v-copias"))
     a.limpia()
     a.saca("indice.enc", carpeta="Nube/Copia de Cosas")
-    ok("sin índice, lo rehace", "ficheros" in a.abre(CLAVE) and "Faltaba el índice" in p.text_content("#v-copias"), p.text_content("#voz"))
+    ok("sin índice, lo rehace", "ficheros" in a.abre(CLAVE) and "Falta el índice" in p.text_content("#v-copias"), p.text_content("#voz"))
     a.actualiza()
     ok("y al actualizar queda entera otra vez", a.comprueba())
     a.pulsa("Recuperarlo todo")
@@ -1457,7 +1459,7 @@ def t_movil(c, d):
     pc.actualiza()
     a.sincroniza(pc)
     a.haz("nube.corte = true")
-    pon_al_dia = lambda: (p.click("#v-copias >> text=Poner al día"), a.ventana(), p.click("#ventana button:has-text('Elegir la carpeta')"))
+    pon_al_dia = lambda: (p.click("#v-copias button:has-text('Poner al día')"), a.ventana(), p.click("#ventana button:has-text('Elegir la carpeta')"))
     pon_al_dia()
     a.espera("() => /comprueba que tienes conexión/.test(document.querySelector('#voz').textContent) && !S.task")
     p.click("#v-copias >> text=Cerrar la copia")
@@ -1467,9 +1469,22 @@ def t_movil(c, d):
     a.lista()
     ok("y se abre lo que había", a.todos() == {"nota.txt": "hola", "Viaje/playa.txt": "la playa"}, a.todos())
     a.haz("nube.corte = false")
+    pc.mete({"Viaje/playa.txt": "la playa, de noche"})
+    pc.actualiza()
+    a.sincroniza(pc)
+    a.haz("nube.fallan.add('playa.txt.enc')")
+    pon_al_dia()
+    a.espera("() => /falta un fichero/.test(document.querySelector('#voz').textContent) && !S.task")
+    p.click("#v-copias >> text=Cerrar la copia")
+    a.lista_copias()
+    p.click('#v-copias .lista >> text="Abrir"')
+    a.pide(CLAVE)
+    a.lista()
+    ok("si solo llega una parte, de lo demás se queda lo que había", a.todos() == {"nota.txt": "hola otra vez", "Viaje/playa.txt": "la playa"} and "Uno es de antes" in p.text_content("#v-copias"), a.todos())
+    a.haz("nube.fallan.clear()")
     pon_al_dia()
     a.espera("() => document.querySelector('#voz').textContent === 'Guardada en este dispositivo.' && !!S.copy && !S.task && !!S.copy.copy.kept")
-    ok("y luego se pone al día", a.todos() == {"nota.txt": "hola otra vez", "Viaje/playa.txt": "la playa"}, a.todos())
+    ok("y luego se pone al día", a.todos() == {"nota.txt": "hola otra vez", "Viaje/playa.txt": "la playa, de noche"} and "de antes" not in p.text_content("#v-copias"), a.todos())
     a.cierra()
     pc.cierra()
 
@@ -1511,6 +1526,165 @@ def t_miniaturas(c, d):
     ok("cada una se descarga una vez, más las que se vuelven a pedir", a.haz("return [nube.leidos.filter((n) => n === a[0]).length, nube.leidos.filter((n) => n === a[1]).length, S.copy.thumbs.motors.length, S.copy.thumbs.doing.size]", enc["f09.jpg"], enc["g.jpg"]) == [1, 1, 3, 0], a.haz("return nube.leidos.length"))
     a.cierra()
     pc.cierra()
+
+
+def t_copias_fiables(c, d):
+    """Que la copia diga la verdad, y que no se pierda nada por el camino (solo Chromium)"""
+    if c.browser.browser_type.name != "chromium":
+        return
+    a = Copias(c, """(() => { const g = FileSystemFileHandle.prototype.getFile; window.fija = new Map(); window.ilegible = new Set();
+      FileSystemFileHandle.prototype.getFile = async function () { if (ilegible.has(this.name)) throw new DOMException('', 'NotReadableError');
+        const f = await g.call(this); return fija.has(this.name) ? new File([f], f.name, { type: f.type, lastModified: fija.get(this.name) }) : f; }; })()""")
+    p = a.p
+    titulo = lambda: p.text_content("#t-copias")
+    todo = lambda: p.text_content("#v-copias")
+    indice = lambda: a.haz("return [...new Uint8Array(await (await fileAt(await carpeta('Nube/Copia de Cosas'), 'indice.enc')).arrayBuffer())]")
+
+    # cambia por dentro, con el mismo tamaño y la misma fecha
+    a.haz("fija.set('a.txt', 1700000000000)")
+    a.mete({"a.txt": "CASA", "b.txt": "dos", "Entrada/foto.txt": "una foto"})
+    a.crea()
+    a.pulsa("Comparar con tu carpeta")
+    ok("comparar dice que todo es igual", "3 ficheros son iguales" in todo() and not p.locator("#v-copias .aviso").count(), todo()[:600])
+    a.mete({"a.txt": "MESA"})
+    a.actualiza()
+    a.mete({"nuevo.txt": "n"})
+    a.pulsa("Comparar con tu carpeta")
+    ok("encuentra el que ha cambiado sin cambiar de tamaño ni de fecha", "Uno no es igual: a.txt" in todo() and "1 es nuevo" in todo(), todo()[:600])
+    p.click("#v-copias button:has-text('Copiar los cambios')")
+    a.hecho()
+    ok("lo copia, y guarda el de antes", a.dentro() == {"ahora": {"a.txt": "MESA", "b.txt": "dos", "Entrada/foto.txt": "una foto", "nuevo.txt": "n"}, "antes": {"a.txt": ["CASA"]}}, a.dentro())
+    a.pulsa("Comparar con tu carpeta")
+    ok("y ya son iguales", "4 ficheros son iguales" in todo() and "no es igual" not in todo(), todo()[:600])
+
+    # algo cambia mientras pregunta si se elimina
+    for caso in ("cambia", "vuelve"):
+        if caso == "vuelve":
+            a.saca("b.txt")
+        p.evaluate("() => { window.fin = removeFiles(S.copy, ['b.txt']); }")
+        a.ventana()
+        a.mete({"b.txt": "escrito con la pregunta abierta"})
+        p.click("#ventana button.b:has-text('Eliminarlo')")
+        ok(f"si un fichero {caso} mientras pregunta, no lo elimina", p.evaluate("async () => await fin") is False and a.nube("Cosas")["b.txt"][2] == "escrito con la pregunta abierta" and a.dentro()["ahora"]["b.txt"] == "dos" and "mientras preguntaba" in p.text_content("#voz"), p.text_content("#voz"))
+        a.mete({"b.txt": "dos"})
+    a.actualiza()
+    p.evaluate("() => { window.fin = removeFiles(S.copy, ['b.txt']); }")
+    a.ventana()
+    p.click("#ventana button.b:has-text('Eliminarlo')")
+    ok("si no cambia nada, sí", p.evaluate("async () => await fin") is True and "b.txt" not in a.nube("Cosas") and "b.txt" not in a.dentro()["ahora"])
+
+    # falta en los dos sitios
+    a.mete({"b.txt": "dos", "c.txt": "tres"})
+    a.actualiza()
+    enc = a.haz("return S.copy.copy.files.get('b.txt').file")
+    a.saca("b.txt")
+    a.saca(enc, carpeta="Nube/Copia de Cosas")
+    a.actualiza()
+    ok("si falta uno, lo dice el título", titulo() == "Falta un fichero en la copia", titulo())
+    a.limpia()
+    p.click("[data-vista=copias]")
+    a.espera("() => !!document.querySelector('#v-copias .lista')")
+    ok("y la lista de copias", "con avisos" in p.text_content("#v-copias .lista"), p.text_content("#v-copias .lista"))
+    a.abre(CLAVE)
+    ok("y al volver a abrirla", "Falta en la copia: b.txt" in todo(), todo()[:600])
+    a.actualiza()
+    p.click("text=Quitarlo de la lista")
+    a.espera("() => !S.copy.copy.files.has('b.txt') && !/Falta/.test(document.querySelector('#v-copias').textContent)")
+    a.actualiza()
+    ok("cuando se resuelve, está al día", titulo() == "Copia al día", titulo())
+
+    # no se deja leer
+    a.haz("ilegible.add('c.txt')")
+    p.click("#v-copias label:has-text('Cifrar automáticamente lo nuevo')")
+    a.espera("() => /no se ha podido copiar/.test(document.querySelector('#vigila').textContent)")
+    ok("vigilando, no dice que no hay nada pendiente si no ha podido leer uno", "pendiente" not in p.text_content("#vigila"), p.text_content("#vigila"))
+    p.click("#v-copias label:has-text('Cifrar automáticamente lo nuevo')")
+    a.actualiza()
+    ok("con uno sin leer, hay avisos", titulo() == "Copia hecha, con avisos", titulo())
+    a.limpia()
+    a.abre(CLAVE)
+    ok("y se acuerda", "quedó uno sin copiar: c.txt" in todo() and "se copió todo fue el" in todo(), todo()[:600])
+    a.haz("ilegible.clear()")
+    a.actualiza()
+    ok("hasta que se copia", titulo() == "Copia al día" and "sin copiar" not in todo(), titulo())
+
+    # la nube trae una copia antigua
+    vieja = indice()
+    a.haz("await wait(2200)")
+    a.mete({"b.txt": "otra vez"})
+    a.actualiza()
+    buena = indice()
+    p.click("#v-copias label:has-text('Cifrar automáticamente lo nuevo')")
+    a.espera("() => /pendiente/.test(document.querySelector('#vigila').textContent)")
+    a.limpia()
+    a.haz("await pon('Nube/Copia de Cosas/indice.enc', new Uint8Array(a[0]))", vieja)
+    a.mete({"d.txt": "cuatro"})
+    a.abre(CLAVE, "Actualizar")
+    time.sleep(6)
+    ok("con una copia atrasada no escribe nada, ni aunque se vigile", indice() == vieja and "es antigua" in todo() and not p.evaluate("() => !!S.copy.watch") and not p.locator("#v-copias >> text=Actualizar la copia").count(), todo()[:500])
+    ok("ni deja eliminar", p.evaluate("async () => await removeFiles(S.copy, ['a.txt'])") is False and "a.txt" in a.nube("Cosas"))
+    ok("pero se puede ver", a.dentro()["ahora"]["a.txt"] == "MESA" and a.comprueba())
+    a.pulsa("Volver a mirar")
+    ok("si sigue igual, lo dice", "es antigua" in todo() and p.text_content("#voz") == "Sigue siendo la antigua.", p.text_content("#voz"))
+    a.haz("await pon('Nube/Copia de Cosas/indice.enc', new Uint8Array(a[0]))", buena)
+    a.pulsa("Volver a mirar")
+    a.espera("() => S.copy.copy.files.has('d.txt') && !S.copy.watch.task", segundos=40)
+    ok("y cuando llega la buena, sigue sola", "es antigua" not in todo() and a.dentro()["ahora"]["b.txt"] == "otra vez", a.dentro())
+    a.limpia()
+
+    # se pierde el índice: el de la vez anterior sabe qué se había movido
+    a.mueve(("Entrada/foto.txt", "Viaje/foto.txt"))
+    a.abre(CLAVE, "Actualizar")
+    a.mete({"e.txt": "cinco"})
+    a.actualiza()
+    dentro = a.dentro()
+    a.exporta(os.path.join(d, "copia"))
+    a.limpia()
+    a.haz("await quita('Nube/Copia de Cosas/indice.enc')")
+    a.abre(CLAVE)
+    ok("sin índice, usa el anterior y no escribe hasta que se le diga", a.dentro() == dentro and "de la vez anterior" in todo() and "indice.enc" not in a.nube(), (a.dentro(), dentro))
+    a.actualiza()
+    ok("y después queda bien", a.dentro() == dentro and "indice.enc" in a.nube() and a.comprueba())
+    a.limpia()
+    a.haz("await quita('Nube/Copia de Cosas/indice.enc'); await quita('Nube/Copia de Cosas/indice anterior.enc')")
+    a.abre(CLAVE)
+    ok("sin ninguno, avisa de que lo movido sale donde estaba", "salen como estaban" in todo() and "Entrada/foto.txt" in a.dentro()["ahora"], todo()[:500])
+    a.actualiza()
+    ok("y al actualizar lo vuelve a reconocer", a.dentro()["ahora"] == dentro["ahora"], a.dentro())
+    p.click("#v-copias >> text=Cambiar la clave")
+    p.fill("#nueva", CLAVE + " nueva")
+    p.fill("#nueva-2", CLAVE + " nueva")
+    p.click("#ventana .principal-b")
+    a.hecho()
+    ok("al cambiar la clave no queda un índice con la de antes", "indice anterior.enc" not in a.haz("return await mira('Nube/Copia de Cosas')"))
+
+    # otro nombre para la carpeta de la copia
+    a.limpia()
+    a.mete({"x.txt": "equis"}, "Informes")
+    p.evaluate("() => { elige.origen = 'Informes'; }")
+    p.click("[data-vista=copias]")
+    p.click("#v-copias >> text=Qué proteger")
+    p.click("#v-copias >> text=Dónde dejarla")
+    p.fill("#nombre-copia", "Trastero")
+    p.click("#clave-copia")
+    a.espera("() => /Dentro se creará «Trastero»/.test(document.querySelector('#v-copias').textContent)")
+    p.fill("#clave-copia", CLAVE)
+    p.fill("#clave-copia-2", CLAVE)
+    p.click("#v-copias >> text=Hacer la copia")
+    a.hecho()
+    ok("la carpeta de la copia puede llamarse de otra forma", a.haz("return hasFolder(await carpeta('Nube'), 'Trastero')") and not a.haz("return hasFolder(await carpeta('Nube'), 'Copia de Informes')") and p.evaluate("() => S.copy.copy.name") == "Informes")
+    a.cierra()
+
+    # en la terminal
+    copia, sale = os.path.join(d, "copia"), os.path.join(d, "sale")
+    with open(os.path.join(copia, "indice anterior.enc"), "wb") as f, open(os.path.join(copia, "indice.enc"), "rb") as g:
+        f.write(g.read())
+    r = terminal("decrypt", copia, "-o", sale)
+    ok("la terminal recupera lo movido en su sitio", r.returncode == 0 and os.path.isfile(os.path.join(sale, "Viaje", "foto.txt")), r.stderr.decode())
+    with open(os.path.join(copia, "indice.enc"), "wb") as f:
+        f.write(b"roto")
+    r = terminal("decrypt", copia, "-o", os.path.join(d, "sale2"))
+    ok("y con el índice roto, usa el anterior", os.path.isfile(os.path.join(d, "sale2", "Viaje", "foto.txt")) and "el de la vez anterior" in r.stderr.decode(), r.stderr.decode())
 
 
 def t_copias_movidos(c, d):
@@ -1885,7 +2059,7 @@ def t_copias_tropiezos(c, d):
     a.limpia()
     a.haz("await pon('Nube/Copia de Cosas/indice.enc', new Uint8Array(a[0]))", viejo)
     a.abre(CLAVE)
-    ok("avisa si la copia es más antigua que la última hecha aquí", "era antigua" in p.text_content("#v-copias"), p.text_content("#v-copias"))
+    ok("avisa si la copia es más antigua que la última hecha aquí", "es antigua" in p.text_content("#v-copias"), p.text_content("#v-copias"))
     a.actualiza()
     ok("y al actualizar queda bien", a.comprueba() and "ultima.txt" in a.dentro()["ahora"])
     # restos de un corte
@@ -2098,9 +2272,17 @@ def t_web(c, d):
     if c.browser.browser_type.name != "chromium":
         return
 
+    caido = []
+
     class Sitio(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a):
             pass
+
+        def do_GET(self):
+            if caido:
+                self.send_error(caido[0])
+            else:
+                super().do_GET()
 
         def translate_path(self, p):
             return super().translate_path(p.replace("/cipher/", "/", 1))
@@ -2113,17 +2295,29 @@ def t_web(c, d):
     m = c.new_cdp_session(a.p).send("Page.getAppManifest")
     ok("el manifiesto es correcto", m["url"].endswith("manifest.webmanifest") and not m["errors"], m["errors"])
     a.espera("async () => { await navigator.serviceWorker.ready; return !!navigator.serviceWorker.controller; }")
+    open(os.path.join(d, "plantilla.txt"), "w").close()
     p = c.new_page()
-    p.route("**/lanza.html", lambda r: r.fulfill(status=200, content_type="text/html", body="<form method=post enctype='multipart/form-data' action='/cipher/'><input name=texto value='Compartido'><input type=file name=ficheros id=f><button>va</button></form>"))
+    p.route("**/lanza.html", lambda r: r.fulfill(status=200, content_type="text/html", body="<form method=post enctype='multipart/form-data' action='/cipher/'><input name=texto value='Compartido'><input type=file multiple name=ficheros id=f><button>va</button></form>"))
     p.goto(base + "lanza.html")
-    p.set_input_files("#f", os.path.join(MUESTRAS, "llave.bin"))
+    p.set_input_files("#f", [os.path.join(MUESTRAS, "llave.bin"), os.path.join(d, "plantilla.txt")])
     p.click("button")
     fin = time.time() + 10
     while time.time() < fin and not (p.locator("#lista li").count() and p.input_value("#texto")):
         time.sleep(0.05)
     ok("recibe lo que se comparte", p.input_value("#texto") == "Compartido" and "llave.bin" in p.text_content("#lista"))
+    ok("también los ficheros vacíos", "plantilla.txt" in p.text_content("#lista"), p.text_content("#lista"))
     ok("y no lo guarda en ningún sitio", "llave.bin" not in p.evaluate("async () => { const o = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) o.push(r.url); return o.join(); }"))
+    p.goto(base + "?compartido=0123456789abcdef")
+    a2 = p.wait_for_function("() => /no ha llegado/.test(document.querySelector('#voz').textContent)")
+    ok("si lo compartido se pierde por el camino, lo dice", bool(a2))
     p.close()
+    caido.append(503)
+    a.p.goto(base)
+    ok("si el servidor falla, sale la última que se vio", a.p.title() == "Cipher" and a.p.is_visible("#texto"), a.p.title())
+    caido[0] = 404
+    a.p.goto(base)
+    ok("si la han retirado, no lo esconde", a.p.title() != "Cipher", a.p.title())
+    caido.clear()
     srv.shutdown()
     srv.server_close()
     a.p.goto(base)

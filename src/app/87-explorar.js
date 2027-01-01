@@ -187,7 +187,7 @@ function explorer(s) {
   function read() {
     versions = new Map();
     for (const f of c.old) versions.set(f.path, (versions.get(f.path) || 0) + 1);
-    all = (s.entries ? s.entries.map((f) => Object.assign({}, f, { group: groupOf(f.name) })) : [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, inner: f.inner, group: groupOf(name) }))).sort((a, b) => byName.compare(a.name, b.name));
+    all = (s.entries ? s.entries.map((f) => Object.assign({}, f, { group: groupOf(f.name) })) : [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, inner: f.inner, late: c.late.has(name), group: groupOf(name) }))).sort((a, b) => byName.compare(a.name, b.name));
     all.forEach((f, i) => { const d = new Date(f.mtime); Object.assign(f, { n: i, year: d.getFullYear(), month: d.getMonth() }); });
     if (look.picked) for (const p of look.picked) if (!c.files.has(p)) look.picked.delete(p);
     const ready = all.filter((f) => hasEnc(s, f));
@@ -256,9 +256,9 @@ function explorer(s) {
     if (look.view === 'mosaico') {
       const see = hasEnc(s, f) && previewKind(f.name, f.size);
       return el('li', null, see ? el('button', { type: 'button', class: 'abre', 'aria-label': 'Ver ' + name, title: f.name, onclick: () => preview(i, reader, s.files) }, picture(f)) : el('span', { class: 'abre', title: f.name }, picture(f)),
-        el('div', { class: 'rotulo' }, el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', title: risky, text: 'Puede ejecutar programas' }) : el('small', { text: !hasEnc(s, f) ? (c.kept ? 'Sin guardar' : 'Sin elegir') : gone ? 'Solo en la copia' : bytes(f.size) })), clock(f, name), fileButtons(f, name, reader, null)));
+        el('div', { class: 'rotulo' }, el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', title: risky, text: 'Puede ejecutar programas' }) : el('small', { text: !hasEnc(s, f) ? (c.kept ? 'Sin guardar' : 'Sin elegir') : gone ? 'Solo en la copia' : f.late ? 'De antes' : bytes(f.size) })), clock(f, name), fileButtons(f, name, reader, null)));
     }
-    return el('li', null, el('span', { class: warn ? 'ojo' : '' }, icon(warn ? 'aviso' : GROUPS[f.group][1])), el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', text: risky }) : el('small', { text: s.loose && !hasEnc(s, f) ? baseName(f.enc) : (cut > 0 && filtering() ? f.name.slice(0, cut) : dateTime(f.mtime)) + (gone ? '. Ya solo está en la copia' : '') })), el('span', { class: 'cuanto', text: bytes(f.size) }),
+    return el('li', null, el('span', { class: warn ? 'ojo' : '' }, icon(warn ? 'aviso' : GROUPS[f.group][1])), el('div', { class: 'nombre' }, el('span', { text: name, title: f.name }), warn ? el('small', { class: 'ojo', text: risky }) : el('small', { text: s.loose && !hasEnc(s, f) ? baseName(f.enc) : (cut > 0 && filtering() ? f.name.slice(0, cut) : dateTime(f.mtime)) + (gone ? '. Ya solo está en la copia' : f.late ? '. Es de antes' : '') })), el('span', { class: 'cuanto', text: bytes(f.size) }),
       clock(f, name), fileButtons(f, name, reader, () => preview(i, reader, s.files)),
       own ? el('button', { type: 'button', class: 'redondo', 'aria-label': 'Eliminar ' + name, title: 'Eliminar', onclick: () => removeFiles(s, [f.name]) }, icon('papelera')) : null);
   };

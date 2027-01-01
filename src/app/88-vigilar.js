@@ -4,7 +4,7 @@
  * copiándose o descargándose. */
 const SETTLE = 4000;
 function startWatch(s) {
-  if (s.watch || !s.copy.source) return;
+  if (s.watch || !s.copy.source || s.copy.held) return;
   const w = s.watch = { note: 'Vigilando.', seen: '' };
   s.trouble = '';
   w.soon = (ms) => { clearTimeout(w.timer); w.timer = setTimeout(() => checkSource(s), ms); };
@@ -64,6 +64,7 @@ async function checkSource(s) {
       const gone = away.filter((p) => !missingEnc(s, p));
       if (gone.join('|') !== [...s.gone].join('|')) { Object.assign(s, { gone: new Set(gone), empty: !found.length && !failed.length }); paint = true; }
     }
+    if (!news.length && failed.map((f) => f.path).join('|') !== s.copy.unread.join('|')) { s.copy.unread = failed.map((f) => f.path); paint = true; }
     w.seen = seen;
   } catch (e) {
     if (e.code === 'BUSY') w.again = true;
@@ -75,7 +76,7 @@ async function checkSource(s) {
   }
   if (S.copy !== s) return;
   if (s.watch === w) {
-    if (w.again) { w.again = false; w.soon(SETTLE); } else watchNote(s, 'Vigilando. ' + (w.last ? 'Lo último se cifró a las ' + new Date(w.last).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) + '.' : 'No hay nada pendiente.'));
+    if (w.again) { w.again = false; w.soon(SETTLE); } else watchNote(s, 'Vigilando.' + (w.last ? ' Lo último se cifró a las ' + new Date(w.last).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) + '.' : s.copy.unread.length || s.copy.missing.length ? '' : ' No hay nada pendiente.') + (s.copy.unread.length ? ' ' + plural(s.copy.unread.length, 'fichero no se ha podido copiar', 'ficheros no se han podido copiar') + '.' : '') + (s.copy.missing.length ? ' ' + plural(s.copy.missing.length, 'fichero falta', 'ficheros faltan') + ' en la copia.' : ''));
   }
   if (paint && current === 'copias') repaintCopy();
 }

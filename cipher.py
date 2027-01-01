@@ -55,7 +55,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.6.1"
+VERSION = "2.7.0"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)
@@ -961,6 +961,7 @@ class Opener:
 
     def __init__(self, args) -> None:
         self.args, self.pw, self.box, self.masters, self.moved = args, None, None, {}, {}
+        self.missing: list[str] = []  # lo que un índice dice que tendría que estar, y no está
         self.keyfile = keyfile_digest(getattr(args, "keyfile", None))
 
     def name(self, path: str, e: Entry) -> str:
@@ -981,6 +982,7 @@ class Opener:
 
 
 INDEX = "indice.enc"  # el de la copia de una carpeta (docs/FORMATO.md)
+LAST_INDEX = "indice anterior.enc"  # el de la vez anterior, por si el otro falta o está dañado
 
 
 def sealed_in(paths: list[str], opener: Opener) -> list[str]:
@@ -993,16 +995,24 @@ def sealed_in(paths: list[str], opener: Opener) -> list[str]:
         found = sorted(os.path.join(d, n) for d, _, names in os.walk(p) for n in names if n.lower().endswith(".enc"))
         if not found:
             raise CipherError("EMPTY", f"{p} no tiene ningún .enc dentro.")
-        if os.path.isfile(os.path.join(p, INDEX)):
-            learn(os.path.join(p, INDEX), opener)
+        index, last = os.path.join(p, INDEX), os.path.join(p, LAST_INDEX)
+        good = os.path.isfile(index) and learn(index, opener)
+        if good:
+            found = [x for x in found if x != last]
+        elif os.path.isfile(last) and learn(last, opener, whole=False):
+            sys.stderr.write(f"Se usa {last}, el de la vez anterior. Lo que hayas movido después sale donde estaba.\n")
+        else:
+            sys.stderr.write(f"{p} no tiene un índice que sirva. Cada fichero sale con el nombre y la carpeta que tenía al cifrarlo, "
+                             "y no se puede saber si falta alguno.\n")
         out += found
     return out
 
 
-def learn(index: str, opener: Opener) -> None:
+def learn(index: str, opener: Opener, whole: bool = True) -> bool:
     """El índice de una copia guarda lo que sale de la clave: con eso se abren los demás sin repetir el cálculo, también
     si se ha escrito el código de recuperación o si se cortó un cambio de clave. Y dice dónde están ahora los ficheros
-    que han cambiado de sitio o de nombre después de cifrarlos, porque su .enc lleva dentro la ruta que tenían."""
+    que han cambiado de sitio o de nombre después de cifrarlos, porque su .enc lleva dentro la ruta que tenían. Con `whole`,
+    apunta además lo que falta. Devuelve si ha servido."""
     try:
         with open(index, "rb") as f:
             c = opener(f)
@@ -1013,10 +1023,25 @@ def learn(index: str, opener: Opener) -> None:
         for path, enc, size, mtime, *more in data["files"] + (data.get("old") or []):
             if len(more) == 2:
                 opener.moved[os.path.normpath(os.path.join(os.path.dirname(index), enc))] = path, (more[1], size, mtime)
+        if whole:
+            opener.missing += [path for path, enc, *_ in data["files"] if not os.path.isfile(os.path.join(os.path.dirname(index), enc))]
+        return True
     except (CipherError, ValueError, KeyError, TypeError) as e:
         if getattr(e, "code", "") not in ("", "DAMAGED", "TRUNCATED", "HEADER", "NOT_CIPHER"):
             raise
-        sys.stderr.write(f"{index} está dañado. No importa: cada fichero lleva dentro su nombre.\n")
+        sys.stderr.write(f"{index} está dañado.\n")
+        return False
+
+
+def whole_or_fail(batch: Batch, opener: Opener) -> None:
+    """El final de trabajar con una copia: no basta con que se abra lo que hay, tiene que estar todo."""
+    if opener.missing:
+        n = len(opener.missing)
+        lines = "".join(f"\n  {_HIDDEN.sub('?', p)}" for p in opener.missing)
+        sys.stderr.write(f"{'Falta un fichero' if n == 1 else f'Faltan {n} ficheros'} que están en el índice. Si la nube no ha terminado de sincronizar, espera y repítelo:{lines}\n")
+    batch.end()
+    if opener.missing:
+        raise CipherError("MISSING", "La copia no está completa.")
 
 
 def older(paths: list[str], opener: Opener, batch: Batch) -> set[str]:
@@ -1081,7 +1106,7 @@ def cmd_decrypt(a) -> None:
                     target = a.output if single and len(c.entries) == 1 else os.path.join(folder, name)
                     if path in old:
                         target = free_name(os.path.join(folder, "Versiones anteriores", dated(name, e.mtime)))
-                    elif whole and not a.force and same_file(target, e):  # de una recuperación que se quedó a medias
+                    elif whole and not a.force and same_file(target, c, e):  # de una recuperación que se quedó a medias
                         there += 1
                         continue
                     with atomic(target, a.force) as out:
@@ -1099,15 +1124,18 @@ def cmd_decrypt(a) -> None:
         batch.run(path, work)
     if there:
         sys.stderr.write(f"{there} ya {'estaba' if there == 1 else 'estaban'}.\n")
-    batch.end()
+    whole_or_fail(batch, opener)
 
 
-def same_file(path: str, e: Entry) -> bool:
+def same_file(path: str, c: Container, e: Entry) -> bool:
+    """¿Es lo mismo, byte a byte? El tamaño y la fecha no bastan: hay programas que cambian un fichero sin tocarle la fecha."""
     try:
-        st = os.stat(path)
+        if not os.path.isfile(path) or os.path.getsize(path) != e.size:
+            return False
+        with open(path, "rb") as f:
+            return all(f.read(len(d)) == d for d in c.read(e))
     except OSError:
         return False
-    return bool(e.mtime) and st.st_size == e.size and abs(st.st_mtime * 1000 - e.mtime) < 2000
 
 
 def human(n: int) -> str:
@@ -1134,7 +1162,7 @@ def cmd_list(a) -> None:
                 print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', opener.name(path, e)) or {'backup': '(índice de una copia)', 'mailbox': '(llave de un buzón)'}.get(e.kind, '(texto)')}")
         if path not in bad:
             batch.run(path, work)
-    batch.end()
+    whole_or_fail(batch, opener)
 
 
 def cmd_verify(a) -> None:
@@ -1147,7 +1175,7 @@ def cmd_verify(a) -> None:
                 opener(f).verify(bar(os.path.basename(path)))
             print(f"{path}: entero y sin cambios")
         batch.run(path, work)
-    batch.end()
+    whole_or_fail(batch, opener)
 
 
 def in_copy(path: str) -> bool:
@@ -1371,7 +1399,7 @@ def run(argv: list[str]) -> int:
         return 0
     except CipherError as e:
         sys.stderr.write(f"{e}" + (f" ({e.detail})" if e.detail and e.detail != str(e) else "") + "\n")
-        return 1
+        return 3 if e.code == "MISSING" else 1
     except OSError as e:
         sys.stderr.write(f"{e.strerror}: {e.filename}\n")
         return 1

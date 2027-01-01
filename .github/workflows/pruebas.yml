@@ -1,9 +1,11 @@
 # En cada cambio: que los HTML publicados salgan de este código, y que todo funcione en los tres motores de navegador.
+# En main, además, si todo ha ido bien, se publica la web. Las acciones van por el commit exacto, y los paquetes de Python, con sus huellas.
 name: Pruebas
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -11,14 +13,14 @@ jobs:
     name: Formato y terminal
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: '3.13' }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22' }
       - name: cipher.html e index.html salen de este código
         run: python3 build.py --comprobar
-      - run: python3 -m pip install --quiet cryptography
+      - run: python3 -m pip install --quiet --require-hashes -r .github/requisitos/pruebas.txt
       - run: python3 tests/test_terminal.py
       - run: python3 tests/test_cruzado.py
 
@@ -30,11 +32,11 @@ jobs:
       matrix:
         navegador: [chromium, firefox, webkit]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: '3.13' }
       - run: |
-          python3 -m pip install --quiet cryptography playwright
+          python3 -m pip install --quiet --require-hashes -r .github/requisitos/pruebas.txt
           python3 -m playwright install --with-deps ${{ matrix.navegador }}
       - run: python3 tests/test_navegador.py ${{ matrix.navegador }}
 
@@ -42,12 +44,55 @@ jobs:
     name: Ejecutable de Windows
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: '3.13' }
       - run: |
-          python -m pip install --quiet cryptography pyinstaller pillow
+          python -m pip install --quiet --require-hashes -r .github/requisitos/ejecutable.txt
           python tools/ejecutable.py
       - name: El ejecutable pasa las mismas pruebas que cipher.py
         run: python tests/test_terminal.py dist/cipher-windows.exe
         env: { PYTHONUTF8: '1' }
+
+  web:
+    name: Publicar la web
+    needs: [formato, navegador, windows]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: { group: web }
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.web.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: ¿Se publica desde aquí?
+        id: modo
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          modo=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          echo "modo=$modo" >> "$GITHUB_OUTPUT"
+          if [ "$modo" != workflow ]; then echo "::warning::La web se está publicando directamente desde la rama, sin esperar a las pruebas. Para que salga de aquí: Settings, Pages, Source, GitHub Actions."; fi
+      - name: Solo lo que necesita la web
+        if: steps.modo.outputs.modo == 'workflow'
+        run: |
+          mkdir _web
+          cp -r index.html cipher.html sw.js manifest.webmanifest assets LICENSE _web/
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.modo.outputs.modo == 'workflow'
+        with: { path: _web }
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: web
+        if: steps.modo.outputs.modo == 'workflow'
+      - name: Lo que se sirve es lo de este commit
+        if: steps.modo.outputs.modo == 'workflow'
+        env: { WEB: '${{ steps.web.outputs.page_url }}' }
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "${WEB}index.html?v=$GITHUB_SHA-$i" -o servido.html && cmp servido.html index.html; then exit 0; fi
+            sleep 15
+          done
+          exit 1

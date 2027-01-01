@@ -1,8 +1,8 @@
 /* ---------- La pantalla «Copias» ----------
- * S.copy, mientras hay una abierta: { copy, motor, files, look, explorer, thumbs, report, gone, checked, key, code, stale, auto, watch,
+ * S.copy, mientras hay una abierta: { copy, motor, files, look, explorer, thumbs, report, gone, checked, matched, key, code, stale, auto, watch,
  * veiled }. `auto` es que se quiere vigilar la carpeta; `watch`, que se está vigilando. */
 const canCopy = !!window.showDirectoryPicker && !/Android/.test(navigator.userAgent); // en Android una escritura cortada puede dejar el fichero a medias
-const draft = {}; // lo elegido para una copia nueva: { source, dest }
+const draft = {}; // lo elegido para una copia nueva: { source, dest, name }
 function closeCopy() {
   const s = S.copy;
   if (!s) return;
@@ -20,7 +20,9 @@ const pickFolder = (id, mode) => showDirectoryPicker({ id, mode }).catch((e) => 
 async function findCopy(dir) {
   if (await hasFile(dir, INDEX) || /^Copia de /.test(dir.name)) return dir;
   const inside = [];
-  for await (const h of dir.values()) if (h.kind === 'directory' && await hasFile(h, INDEX)) inside.push(h);
+  let some = false; // sin índice, pero con ficheros cifrados: se puede rehacer
+  for await (const h of dir.values()) if (h.kind !== 'directory') some = some || /\.enc$/i.test(h.name); else if (await hasFile(h, INDEX)) inside.push(h);
+  if (some) return dir;
   if (inside.length === 1) return inside[0];
   if (!inside.length) throw new C.CipherError('NOT_COPY');
   const v = await ask('¿Qué copia?', [], inside.map((h) => ({ label: h.name, value: h })));
@@ -36,6 +38,7 @@ async function folderProblem(source, dest) {
   return '';
 }
 const copyName = (dir) => 'Copia de ' + dir.name;
+const draftName = () => (draft.name ? safePart(draft.name) : copyName(draft.source)); // la carpeta de la copia nueva
 const copyHow = (c) => ({ kdf: (c.locks.find((l) => !l.recovery) || c.locks[0]).kdf });
 
 async function renderCopies() {
@@ -50,7 +53,7 @@ async function renderCopies() {
   if (S.copy) return; // se ha abierto una mientras se leía
   if (known.length) {
     main.append(block(el('h3', { text: 'Tus copias' }), el('ul', { class: 'lista' }, known.map((r) => el('li', null, Seal.of(C.unhex(r.id), 1, 'mini'),
-      el('div', { class: 'nombre' }, el('span', { text: r.name }), el('small', { text: 'En «' + r.dest.name + '». ' + (r.updated ? 'Actualizada el ' + dateTime(r.updated) + '.' : 'Sin terminar.') })),
+      el('div', { class: 'nombre' }, el('span', { text: r.name }), el('small', { text: 'En «' + r.dest.name + '». ' + (r.updated ? 'Actualizada el ' + dateTime(r.updated) + (r.issues ? ', con avisos. Ábrela para verlos.' : '.') : 'Sin terminar.') })),
       button('Actualizar', () => updateKnown(r), { class: 'b chico' }), button('Abrir', () => openKnown(r.dest, r.source, r), { class: 'b chico' }),
       el('button', { type: 'button', class: 'redondo', 'aria-label': 'Olvidar la copia de ' + r.name, title: 'Quitar de esta lista. La copia no se borra', onclick: async () => { await forgetCopy(r.id); renderCopies(); toast('Quitada de la lista. La copia sigue en su carpeta.'); } }, icon('quitar')))))));
   } else if (!canRemember) {
@@ -62,13 +65,17 @@ async function renderCopies() {
   const names = { source: el('p'), dest: el('p') };
   const chosen = async () => {
     names.source.replaceChildren(...(draft.source ? [el('b', { text: draft.source.name }), el('span', { class: 'ayuda', text: ' Se queda como está, sin cifrar.' })] : [el('span', { class: 'ayuda', text: 'La carpeta con tus ficheros. Por ejemplo, tus fotos.' })]));
-    names.dest.replaceChildren(...(draft.dest ? [el('b', { text: draft.dest.name }), draft.source ? el('span', { class: 'ayuda', text: ' Dentro se creará «' + copyName(draft.source) + '», cifrada.' }) : ''] : [el('span', { class: 'ayuda', text: 'Por ejemplo, «Mi unidad» de Google Drive.' })]));
+    names.dest.replaceChildren(...(draft.dest ? [el('b', { text: draft.dest.name }), draft.source ? el('span', { class: 'ayuda', text: ' Dentro se creará «' + draftName() + '», cifrada.' }) : ''] : [el('span', { class: 'ayuda', text: 'Por ejemplo, «Mi unidad» de Google Drive.' })]));
+    alias.placeholder = draft.source ? copyName(draft.source) : 'Copia de…';
     problem.textContent = draft.source && draft.dest ? await newProblem(draft.source, draft.dest) : '';
   };
+  const alias = el('input', { type: 'text', id: 'nombre-copia', autocomplete: 'off', spellcheck: 'false', maxlength: '80', value: draft.name || '' });
+  alias.onchange = () => { draft.name = alias.value.trim(); chosen(); };
   const choose = (what, id, mode) => async () => { const d = await pickFolder(id, mode); if (d) { draft[what] = d; chosen(); } };
   const fields = keyFields('clave-copia', 'Clave');
   const hidden = el('input', { type: 'checkbox', role: 'switch', checked: true });
   const start = async () => {
+    draft.name = alias.value.trim();
     if (!draft.source || !draft.dest) { problem.textContent = !draft.source ? 'Falta elegir qué carpeta quieres proteger.' : 'Falta elegir dónde dejar la copia.'; return; }
     if (await newProblem(draft.source, draft.dest)) { chosen(); return; }
     if (fields.valid() && await strongEnough(fields.key, fields.createPhrase)) newCopy(draft.source, draft.dest, fields.key, fields.recovery, hidden.checked);
@@ -79,6 +86,8 @@ async function renderCopies() {
     ...fields.nodes,
     el('div', { class: 'todo' }, el('label', { class: 'palanca' }, hidden, el('span', { class: 'riel' }), el('b', { text: 'Ocultar los nombres' })),
       el('p', { class: 'ayuda', text: 'Activado, en la copia no se ven los nombres de tus ficheros y los encuentras desde aquí o con el índice. Desactivado, se ven, como «Playa.jpg.enc», y es más cómodo buscarlos desde el móvil.' })),
+    el('div', null, el('label', { for: 'nombre-copia', text: 'Nombre de la carpeta cifrada, si quieres otro' }), alias,
+      el('p', { class: 'ayuda', text: 'Este nombre se ve siempre, también en la nube. Si el de tu carpeta dice demasiado, como «Informes médicos», pon uno que no diga nada.' })),
     button('Hacer la copia', start, { class: 'b principal-b' })),
   block(el('h3', { text: '¿Ya tienes una copia?' }), el('p', { text: 'Ábrela para buscar un fichero o recuperarlos todos, también en otro ordenador. Y si has movido alguna de las dos carpetas o les has cambiado el nombre.' }), button('Abrir una copia', async () => {
     const d = await pickFolder('destino', 'readwrite');
@@ -97,10 +106,11 @@ const newProblem = (source, dest) => whyNot(source, dest).catch(explain);
 async function whyNot(source, dest) {
   const problem = await folderProblem(source, dest);
   if (problem) return problem;
-  const own = dest.name === copyName(source);
+  const name = draft.name ? safePart(draft.name) : copyName(source);
+  const own = dest.name === name;
   if (!own && await hasFile(dest, INDEX)) return '«' + dest.name + '» es la copia de otra carpeta. Elige la carpeta en la que está, no la copia.';
   let there = own ? dest : null;
-  if (!own) try { there = await dest.getDirectoryHandle(copyName(source)); } catch (e) { /* no hay ninguna */ }
+  if (!own) try { there = await dest.getDirectoryHandle(name); } catch (e) { /* no hay ninguna */ }
   if (there && (await new FolderCopy({ dest: there }).names()).size) return 'Ahí ya hay una «' + there.name + '». Si es la de esta carpeta, ábrela más abajo, en «Abrir una copia», y actualízala. Si es la de otra que se llama igual, elige otro sitio. Y si ya no la quieres, bórrala antes.';
   return '';
 }
@@ -165,7 +175,7 @@ function openedCopy(copy, extra) {
 }
 async function bringUpToDate(s, task) {
   const report = await s.copy.alone(() => s.copy.update(task));
-  Object.assign(s, { report, checked: null, gone: new Set(report.gone), empty: !report.found && !report.failed.length });
+  Object.assign(s, { report, checked: null, matched: null, gone: new Set(report.gone), empty: !report.found && !report.failed.length });
   await rememberCopy(s.copy, s.auto);
 }
 function withCopy(dest, source, key, update, r) {
@@ -176,7 +186,8 @@ function withCopy(dest, source, key, update, r) {
     // Si aquí consta una más nueva, han puesto una antigua o la nube va con retraso
     const s = openedCopy(copy, { stale: r && !copy.rebuilt && r.updated > copy.updated + 2000 ? { was: copy.updated, last: r.updated } : null });
     s.auto = !!(source && r && r.watch);
-    if (update) await bringUpToDate(s, task);
+    copy.held = !!(s.stale || copy.rebuilt); // puede que la nube esté a medias: no se escribe nada sin preguntar
+    if (update && !copy.held) await bringUpToDate(s, task);
     if (s.auto) startWatch(s);
   });
 }
@@ -187,10 +198,10 @@ function newCopy(source, parent, key, recovery, hidden) {
     const { locks, code } = await makeLocks(key, recovery, C.LEVELS.alto, task);
     if (code) await showCode(code);
     task.check();
-    const dest = parent.name === copyName(source) ? parent : await parent.getDirectoryHandle(copyName(source), { create: true });
+    const name = draft.name ? safePart(draft.name) : copyName(source);
+    const dest = parent.name === name ? parent : await parent.getDirectoryHandle(name, { create: true });
     const s = openedCopy(new FolderCopy({ id, name: source.name, source, hidden, locks, dest }), { code, key });
-    delete draft.source;
-    delete draft.dest;
+    for (const k of Object.keys(draft)) delete draft[k];
     // El índice, lo primero: si esto se corta, se podrá seguir donde estaba
     await s.copy.alone(() => s.copy.saveIndex(task.motor()));
     await rememberCopy(s.copy);
@@ -221,7 +232,32 @@ async function chooseSource(s, update) {
 }
 async function updateNow(s) {
   const denied = await permission(s.copy.source, 'read', 'original');
-  if (denied) toast(denied); else copyTask((task) => bringUpToDate(s, task));
+  if (denied) toast(denied); else await copyTask((task) => bringUpToDate(s, task));
+}
+/* La copia estaba atrasada, o sin su índice, y Cipher no escribía en ella. Se sigue con lo que hay. */
+async function release(s) {
+  s.copy.held = false;
+  s.stale = null;
+  if (!s.copy.source) { renderCopy(); return; }
+  await updateNow(s);
+  if (S.copy === s && s.auto) { startWatch(s); repaintCopy(); }
+}
+/* ¿Ha terminado ya la nube de traer la buena? */
+function lookAgain(s) {
+  return copyTask(async (task) => {
+    await s.copy.refresh(task.motor());
+    s.copy.there = await s.copy.names();
+    if (s.copy.updated + 2000 < s.stale.last) { toast('Sigue siendo la antigua.'); return; }
+    s.stale = null;
+    s.copy.held = false;
+    if (s.auto) startWatch(s);
+    toast('Ya está la última.');
+  });
+}
+async function matchNow(s) {
+  const denied = await permission(s.copy.source, 'read', 'original');
+  if (denied) { toast(denied); return; }
+  copyTask(async (task) => { s.report = s.checked = null; s.matched = await s.copy.alone(() => s.copy.match(task), true); });
 }
 /* Lo recuperado sale sin cifrar: no puede acabar en una copia cifrada, que suele estar en la nube. */
 async function goodToRecover(into, s) {
@@ -297,6 +333,7 @@ function recoverInto(s, into, paths) {
 }
 async function changeCopyKey(s) {
   const c = s.copy;
+  if (isHeld(c)) return;
   const fields = keyFields('nueva', 'Clave nueva');
   onEnter(fields.inputs, () => $('#ventana .principal-b').click());
   const all = [...c.files.values(), ...c.old];
@@ -321,7 +358,10 @@ async function changeCopyKey(s) {
  * Devuelve si se ha eliminado algo. */
 async function removeFiles(s, paths) {
   const c = s.copy;
+  if (isHeld(c)) return false;
   let source = c.source;
+  const was = new Map(paths.map((path) => [path, c.files.get(path).file])); // su .enc, y abajo cómo está su original: lo que se va a enseñar
+  const seen = new Map();
   const still = [];
   const changed = [];
   try {
@@ -336,6 +376,7 @@ async function removeFiles(s, paths) {
         const file = await h.getFile().catch((e) => { if (e.name === 'NotFoundError') return null; throw e; }); // acaba de desaparecer
         if (!file) continue;
         still.push(path);
+        seen.set(path, stampOf(file));
         if (file.size !== f.size || ![f.mtime, f.seen].includes(file.lastModified)) changed.push(path);
       }
     }
@@ -361,25 +402,35 @@ async function removeFiles(s, paths) {
   }
   let failed = null;
   let done = false;
+  let other = 0; // lo que ha cambiado mientras se preguntaba
   const erase = () => c.alone(async () => {
     const motor = new Motor(true);
     try { await c.refresh(motor); } finally { motor.close(); } // si desde otra pestaña han cambiado la clave, no se toca nada
     const out = new Set(paths.filter((p) => c.files.has(p)));
-    // Primero el original: si no se deja borrar, la copia se queda como está
-    for (const path of still) if (out.has(path)) try { await eraseAt(c.source, path); } catch (e) { out.delete(path); failed = e; }
+    const original = source && new Exact(source);
+    for (const path of [...out]) {
+      // Solo se borra lo que se ha enseñado. Si otro programa acaba de guardar algo nuevo, no se toca
+      let now = '';
+      try { const h = original && await original.get(path); if (h && h.kind === 'file') now = stampOf(await h.getFile()); } catch (e) { if (e.name !== 'NotFoundError') { out.delete(path); failed = e; continue; } }
+      if (now !== (seen.get(path) || '') || c.files.get(path).file !== was.get(path)) { out.delete(path); other++; continue; }
+      // Primero el original: si no se deja borrar, la copia se queda como está
+      if (now) try { await eraseAt(source, path); } catch (e) { out.delete(path); failed = e; }
+    }
     if (out.size) await c.remove([...out]);
     done = out.size > 0;
     if (s.gone) for (const path of out) s.gone.delete(path);
     if (s.look) s.look.picked = null;
-    toast(failed ? 'No se ha podido eliminar todo. ' + explain(failed) : 'Eliminado. Si la copia está en la nube, puede quedar un tiempo en su papelera, cifrado.');
+    toast(failed ? 'No se ha podido eliminar todo. ' + explain(failed) : other ? (other === 1 ? 'Un fichero ha cambiado mientras preguntaba, y no se ha eliminado.' : nf(other, 0) + ' ficheros han cambiado mientras preguntaba, y no se han eliminado.') + ' Míralo y vuelve a intentarlo.' : 'Eliminado. Si la copia está en la nube, puede quedar un tiempo en su papelera, cifrado.');
   });
   if (paths.length > 100) await copyTask((task) => { task.show.phase('Eliminando', plural(paths.length, 'fichero', 'ficheros')); return erase(); });
   else try { await erase(); } catch (e) { toast(explain(e)); }
   if (S.copy === s && current === 'copias') { s.report = null; repaintCopy(); }
   return done;
 }
+const isHeld = (c) => { if (c.held) toast(explain(new C.CipherError('HELD'))); return c.held; };
 /* Borrar cosas de la copia: siempre preguntando. */
 async function eraseFrom(s, question, text, yes, work) {
+  if (isHeld(s.copy)) return;
   if (await ask(question, [el('p', { text })], [{ label: 'Dejarlo todo', value: null, main: true }, { label: yes, value: 'ok' }]) !== 'ok') return;
   try { await s.copy.alone(work); toast('Hecho.'); } catch (e) { toast(explain(e)); }
   renderCopy();
@@ -395,10 +446,11 @@ function renderCopy(quietly) {
   const rest = el('div', { class: 'principal resultado' }); // lo que va debajo de la lista
   let part = main;
   const add = (...kids) => part.append(...kids.filter(Boolean));
+  const missing = c.held ? [] : c.missing;
   let title = 'Copia de ' + c.name;
   let text = plural(c.files.size, 'fichero', 'ficheros') + ', ' + bytes(c.size) + '. ' + (c.updated ? 'Actualizada el ' + dateTime(c.updated) + '.' : 'Sin terminar.');
   if (r) {
-    title = r.stopped ? 'Copia a medias' : r.failed.length ? 'Copia hecha, con avisos' : 'Copia al día';
+    title = r.stopped ? 'Copia a medias' : missing.length ? (missing.length === 1 ? 'Falta un fichero en la copia' : 'Faltan ' + nf(missing.length, 0) + ' ficheros en la copia') : r.failed.length || r.lost.length ? 'Copia hecha, con avisos' : 'Copia al día';
     text = r.stopped ? 'Lo que ya está cifrado se queda. La próxima vez seguirá por donde iba.'
       : (r.done ? plural(r.done, 'fichero cifrado y comprobado', 'ficheros cifrados y comprobados') + ' ahora (' + bytes(r.bytes) + ').' : r.moved ? '' : 'No había nada nuevo.')
         + (r.moved ? (r.done ? ' ' : '') + plural(r.moved, 'fichero ha', 'ficheros han') + ' cambiado de sitio o de nombre, y en la copia también, sin volver a cifrar' + (r.moved === 1 ? 'lo.' : 'los.') : '') + (r.same ? ' ' + plural(r.same, 'ya estaba', 'ya estaban') + '.' : '')
@@ -427,16 +479,32 @@ function renderCopy(quietly) {
   }
 
   // --- lo que hay que saber
-  if (s.stale) add(el('div', { class: 'aviso suave' }, el('p', null, el('strong', { text: 'La copia que había en la carpeta era antigua. ' }), (s.stale.was ? 'Era del ' + dateTime(s.stale.was) : 'Estaba sin terminar') + ', y desde aquí hiciste otra el ' + dateTime(s.stale.last) + '. Puede que la nube no hubiera terminado de sincronizar, o que alguien haya puesto una vieja. Comprueba que no falta nada.')));
+  if (s.stale) add(el('div', { class: 'aviso' }, el('p', null, el('strong', { text: 'La copia que hay en la carpeta es antigua. ' }), (s.stale.was ? 'Es del ' + dateTime(s.stale.was) : 'Está sin terminar') + ', y desde aquí hiciste otra el ' + dateTime(s.stale.last) + '. Lo más probable es que la nube no haya terminado de sincronizar. Puedes ver lo que hay, pero Cipher no cambiará nada en ella hasta que decidas.'),
+    el('div', { class: 'fila' }, button('Volver a mirar', () => lookAgain(s), { class: 'b chico' }), button('Seguir con esta', () => release(s), { class: 'b chico' }))));
+  if (c.rebuilt) {
+    const how = c.rebuilt === 'anterior' ? 'Cipher ha rehecho la lista con los ficheros y con el índice de la vez anterior.' : 'Cipher ha rehecho la lista a partir de los ficheros. Los que habías movido o cambiado de nombre salen como estaban al cifrarlos.';
+    add(el('div', { class: c.held ? 'aviso' : 'aviso suave' }, el('p', null, el('strong', { text: 'Falta el índice de la copia, o está dañado. ' }), how + (c.partial ? ' Lo que se añada desde ahora se abrirá solo con la clave que acabas de escribir.' : '') + (c.held ? ' Si la nube todavía está sincronizando, cierra la copia y ábrela cuando acabe. Si no, mira que no falte nada y sigue.' : '')),
+      c.held ? el('div', { class: 'fila' }, button('Seguir con esta lista', () => release(s), { class: 'b chico' })) : null));
+  }
+  if (!r && missing.length) {
+    const one = missing.length === 1;
+    add(el('div', { class: 'aviso' }, el('p', null, el('strong', { text: one ? 'Falta en la copia: ' : 'Faltan en la copia: ' }), someNames(missing) + '. Si la nube está sincronizando, espera a que acabe. ' + (one ? 'Si el original sigue en tu carpeta, al actualizar se vuelve a cifrar.' : 'Los que sigan en tu carpeta se vuelven a cifrar al actualizar.'))));
+  }
+  if (!r && c.unread.length) add(el('div', { class: 'aviso' }, el('p', null, el('strong', { text: c.unread.length === 1 ? 'La última vez quedó uno sin copiar: ' : 'La última vez quedaron ' + nf(c.unread.length, 0) + ' sin copiar: ' }), someNames(c.unread) + '. Actualiza la copia para volver a intentarlo.' + (c.full ? ' La última vez que se copió todo fue el ' + dateTime(c.full) + '.' : ''))));
   if (r && r.failed.length) add(failures('No se han podido copiar:', r.failed));
   if (r && r.lost.length) {
     const one = r.lost.length === 1;
     add(el('div', { class: 'aviso' }, el('p', null, el('strong', { text: one ? 'Falta en la copia: ' : 'Faltan en la copia: ' }), someNames(r.lost) + (one ? '. Alguien lo ha borrado de «' : '. Alguien los ha borrado de «') + c.dest.name + (one ? '», y tampoco está ya en tu carpeta.' : '», y tampoco están ya en tu carpeta.') + ' Si la copia está en Google Drive, mira en su papelera.' + (r.lost.some((p) => c.files.has(p) && !missingEnc(s, p)) ? (one ? ' Queda una versión anterior.' : ' De alguno queda una versión anterior.') : '')),
-      el('div', { class: 'fila' }, button(one ? 'Quitarlo de la lista' : 'Quitarlos de la lista', () => { const out = r.lost.filter((p) => missingEnc(s, p)); r.lost = []; return s.copy.alone(() => c.remove(out)).then(() => renderCopy(), (e) => toast(explain(e))); }, { class: 'b chico' }))));
+      el('div', { class: 'fila' }, button(one ? 'Quitarlo de la lista' : 'Quitarlos de la lista', () => { const out = r.lost.filter((p) => missingEnc(s, p)); r.lost = []; return s.copy.alone(() => c.remove(out)).then(() => { rememberCopy(c, s.auto); renderCopy(); }, (e) => toast(explain(e))); }, { class: 'b chico' }))));
   }
   if (c.before.length) add(el('div', { class: 'aviso suave' }, el('p', null, el('strong', { text: 'El cambio de clave se quedó a medias. ' }), 'La copia ya se abre con la nueva, pero quedan ficheros con la de antes. Al actualizar se termina.'), el('div', { class: 'fila' }, button('Terminarlo ahora', () => copyTask(async (task) => { s.checked = await c.alone(() => c.rekey(task)); }), { class: 'b chico' }))));
   if (s.checked) add(s.checked.length ? failures('Estos no están bien:', s.checked) : el('p', { text: s.rekeyed && !s.verified ? 'Todos los ficheros se abren con ella.' : 'Comprobada: todos los ficheros se abren y nadie los ha tocado.' }));
-  if (c.rebuilt) add(el('p', { class: 'ayuda', text: 'Faltaba el índice y Cipher lo ha rehecho a partir de los ficheros.' + (c.partial ? ' Lo que se añada desde ahora se abrirá solo con la clave que acabas de escribir.' : '') }));
+  if (s.matched) {
+    const x = s.matched;
+    if (x.differ.length) add(el('div', { class: 'aviso' }, el('p', null, el('strong', { text: x.differ.length === 1 ? 'Uno no es igual: ' : nf(x.differ.length, 0) + ' no son iguales: ' }), someNames(x.differ) + '. ' + (x.differ.length === 1 ? 'Tiene' : 'Tienen') + ' el mismo tamaño y la misma fecha que en la copia, pero ' + (x.differ.length === 1 ? 'ha' : 'han') + ' cambiado por dentro. Al copiar los cambios se guarda también lo de antes.'), el('div', { class: 'fila' }, button('Copiar los cambios', () => updateNow(s), { class: 'b chico' }))));
+    if (x.failed.length) add(failures('No se han podido comparar:', x.failed));
+    add(el('p', { text: (x.same ? 'Comparados enteros: ' + plural(x.same, 'fichero es igual', 'ficheros son iguales') + ' en tu carpeta y en la copia.' : 'No hay ninguno igual en los dos sitios.') + (x.news.length ? ' ' + plural(x.news.length, 'es nuevo o ha cambiado, y falta copiarlo', 'son nuevos o han cambiado, y falta copiarlos') + '.' : '') + (x.away.length ? ' ' + plural(x.away.length, 'ya solo está en la copia', 'ya solo están en la copia') + '.' : '') }));
+  }
 
   if (s.key && (r || s.rekeyed)) {
     const secret = secretBox(s.key, 'la clave');
@@ -451,8 +519,8 @@ function renderCopy(quietly) {
     el('div', null, el('dt', { text: 'Tus ficheros, sin cifrar' }), el('dd', null, c.source ? el('b', { text: c.source.name }) : 'Falta elegir la carpeta', c.source ? button('Cambiar', () => chooseSource(s), { class: 'b texto', title: 'Si la has movido o le has cambiado el nombre' }) : null)),
     el('div', null, el('dt', { text: 'La copia, cifrada' }), el('dd', null, el('b', { text: c.dest.name })))),
   el('div', { class: 'fila' },
-    c.source ? button('Actualizar la copia', () => updateNow(s), { class: first ? 'b principal-b' : 'b', icon: 'carpeta' }) : button('Elegir la carpeta original y actualizar', () => chooseSource(s, true), { icon: 'carpeta' }),
-    button('Cerrar', () => { closeCopy(); renderCopies(); show('copias'); }, null))), c.source ? watchBlock(s) : null);
+    c.held ? null : c.source ? button('Actualizar la copia', () => updateNow(s), { class: first ? 'b principal-b' : 'b', icon: 'carpeta' }) : button('Elegir la carpeta original y actualizar', () => chooseSource(s, true), { icon: 'carpeta' }),
+    button('Cerrar', () => { closeCopy(); renderCopies(); show('copias'); }, null))), c.source && !c.held ? watchBlock(s) : null);
   part = rest; // aquí, en medio, va la lista
 
   // --- lo que ya solo está aquí
@@ -474,7 +542,8 @@ function renderCopy(quietly) {
   }
   if (c.files.size) {
     add(block(el('h3', { text: 'Con la copia entera' }), el('div', { class: 'fila' }, button('Recuperarlo todo', () => recover(s), { class: 'b chico', icon: 'guardar' }),
-      button('Comprobar que todo se abre', () => copyTask(async (task) => { s.report = null; s.checked = await c.alone(() => c.all(task, null)); s.verified = true; }), { class: 'b chico', icon: 'bien' }),
+      button('Comprobar que todo se abre', () => copyTask(async (task) => { s.report = s.matched = null; s.checked = await c.alone(() => c.all(task, null), true); s.verified = true; }), { class: 'b chico', icon: 'bien' }),
+      c.source ? button('Comparar con tu carpeta', () => matchNow(s), { class: 'b chico', icon: 'carpeta' }) : null,
       button('Cambiar la clave', () => changeCopyKey(s), { class: 'b chico', icon: 'llave' }))));
   }
   place();
