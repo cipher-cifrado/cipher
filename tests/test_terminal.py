@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -125,6 +126,22 @@ def main() -> int:
         ok("recuperar una copia entera", o.bien and lee(en("recuperada", "Viaje", "Faro ñ.txt")) == b"un faro" and lee(en("recuperada", "lista.txt")) == b"pan y leche", o.queja)
         ok("y pide dónde dejarla", "-o" in Orden("decrypt", c, clave=CLAVE_COPIA).queja)
         ok("verify con una carpeta", Orden("verify", c, clave=CLAVE_COPIA).bien)
+        aqui = en("recuperada", "lista.txt")
+        ok("si ya estaba igual, no lo repite", "2 ya estaban" in Orden("decrypt", c, "-o", en("recuperada"), clave=CLAVE_COPIA).queja)
+        antes = os.stat(aqui)
+        pon(aqui, b"PAN Y LECHE")
+        os.utime(aqui, ns=(antes.st_atime_ns, antes.st_mtime_ns))
+        o = Orden("decrypt", c, "-o", en("recuperada"), clave=CLAVE_COPIA)
+        ok("si hay otro con el mismo tamaño y fecha, lo dice y no lo toca", o.codigo == 1 and "Ya existe" in o.queja and lee(aqui) == b"PAN Y LECHE", o.queja)
+        shutil.copytree(c, en("incompleta"))
+        os.remove(en("incompleta", next(n for n in os.listdir(c) if n != "indice.enc")))
+        o = Orden("verify", en("incompleta"), clave=CLAVE_COPIA)
+        ok("si falta un .enc de la copia, verify lo dice", o.codigo == 3 and "Falta un fichero" in o.queja, o.queja)
+        o = Orden("decrypt", en("incompleta"), "-o", en("parte"), clave=CLAVE_COPIA)
+        ok("y decrypt también, después de sacar lo demás", o.codigo == 3 and "no está completa" in o.queja and len(os.listdir(en("parte"))) == 1, o.queja)
+        os.remove(en("incompleta", "indice.enc"))
+        o = Orden("verify", en("incompleta"), clave=CLAVE_COPIA)
+        ok("sin índice, avisa de que no sabe si falta algo", o.bien and "no se puede saber si falta" in o.queja, o.queja)
 
         # otra con versiones anteriores, nombres que empiezan por punto y un cambio de clave que se cortó a la mitad
         c = os.path.join(MUESTRAS, "copia-a-medias")

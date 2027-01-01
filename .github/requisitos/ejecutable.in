@@ -1,0 +1,4 @@
+# Lo que lleva dentro cipher-windows.exe, y lo que lo hace. Se pone al día como pruebas.in
+cryptography
+pyinstaller
+pillow

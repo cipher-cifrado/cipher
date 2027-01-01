@@ -1,0 +1,3 @@
+# Lo que instalan las pruebas. Para ponerlo al día: uv pip compile --universal --python-version 3.13 --generate-hashes -U pruebas.in -o pruebas.txt
+cryptography
+playwright

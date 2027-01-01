@@ -111,7 +111,7 @@ async function openDistant(dir, after) {
   else if (found) openLoose({ name: found.name.replace(/^Copia de /, ''), dir: found }, after);
 }
 function wrongFolder(e, after) {
-  ask('Ahí no está la copia', [el('p', { text: e.message }), el('p', { text: 'Elige la carpeta que se llama «Copia de…», entera. Si acabas de hacer la copia, espera a que termine de subirse a la nube.' })],
+  ask('Ahí no está la copia', [el('p', { text: e.message }), el('p', { text: 'Elige entera la carpeta de la copia, que suele llamarse «Copia de…». Si acabas de hacer la copia, espera a que termine de subirse a la nube.' })],
     [{ label: 'Elegir otra carpeta', value: null, main: true, check: () => { openFolder(after); return true; } }, { label: 'Cancelar', value: null }]);
 }
 /* Los .enc que van con un índice, con sus rutas desde donde está él. */
@@ -198,7 +198,7 @@ async function give(s, list) {
   let error = null;
   const take = (f, file) => { c.given = c.given || new Map(); c.given.set(f.file, file); found.push(f); };
   for (const { file, path } of list) {
-    if (file.name === INDEX || !/\.enc$/i.test(file.name)) continue;
+    if (file.name === INDEX || file.name === LAST_INDEX || !/\.enc$/i.test(file.name)) continue;
     const f = (placed && exact.get(path)) || named.get(file.name);
     if (f) take(f, file); else odd.push(file);
   }
@@ -264,24 +264,25 @@ async function keepFile(root, path, file, tick) {
   } catch (e) { if (w) await w.abort().catch(() => {}); throw e; }
   if ((await handle.getFile()).size !== file.size) throw new DOMException('', 'NotReadableError');
 }
-/* Qué hay ya guardado que valga: lo dice el índice que se guardó con ello. Si se ha cambiado la clave no se abre, y no vale nada. */
+/* Qué hay ya guardado, por su ruta: lo dice el índice que se guardó con ello. Si se ha cambiado la clave no se abre, y no vale nada. */
 async function keptState(c, dir) {
   const motor = new Motor(true);
-  const good = new Map();
+  const had = new Map();
   try {
     const files = await keptFiles(dir);
     const p = await motor.call('open', { source: await fileAt(dir, INDEX), creds: { masters: c.masters } });
     const was = FolderCopy.parse(await (await entryBlob(motor, p.sid, 0)).text());
-    for (const f of was.files.values()) if (files.has(f.file) && (await files.get(f.file).getFile()).size > f.size) good.set(f.file, f.size + '|' + f.mtime);
+    for (const [path, f] of was.files) if (files.has(f.file) && (await files.get(f.file).getFile()).size > f.size) had.set(path, Object.assign({}, f));
     was.wipe();
   } catch (e) { /* nada */ } finally { motor.close(); }
-  return good;
+  return had;
 }
 async function keepHere(s) {
   const c = s.copy;
   const id = C.hex(c.id);
   const list = [...c.files].map(([path, f]) => Object.assign({ path }, f)).filter((f) => c.has(f.file));
-  const good = s.shelf ? await keptState(c, s.shelf.dir) : new Map();
+  const had = s.shelf ? await keptState(c, s.shelf.dir) : new Map();
+  const good = new Map([...had.values()].map((f) => [f.file, f.size + '|' + f.mtime]));
   const isGood = (f) => good.get(f.file) === f.size + '|' + f.mtime;
   const todo = list.filter((f) => !isGood(f));
   const size = todo.reduce((a, f) => a + f.size, 0);
@@ -325,17 +326,28 @@ async function keepHere(s) {
       task.check();
       if (failed.length && !made.size) { if (before) await setCard(before); throw failed[0].error; } // no se ha podido traer ninguno: lo que había se queda como estaba
       task.show.phase('Terminando');
-      await keepFile(dir, INDEX, s.index);
-      s.index = await fileAt(dir, INDEX);
       const now = new Set([...c.files.values()].filter((f) => made.has(f.file) || isGood(f)).map((f) => f.file));
+      // De lo que no se ha podido traer vale lo que ya había, aunque sea de antes. El índice de aquí dice cuál es
+      const files = new Map(c.files);
+      const late = new Set();
+      for (const { path } of failed) {
+        const f = had.get(path);
+        if (f && !now.has(f.file)) { files.set(path, f); late.add(path); }
+      }
+      for (const path of late) now.add(files.get(path).file);
+      if (late.size) {
+        const own = new FolderCopy(Object.assign({}, c, { files, late }));
+        await writeEnc(task.motor(), dir, INDEX, [own.indexEntry()], c.locks);
+      } else await keepFile(dir, INDEX, s.index);
+      if (!late.size) s.index = await fileAt(dir, INDEX);
       const out = [...(await keptFiles(dir)).keys()].filter((name) => !now.has(name)); // lo que ya no está en la copia, o ha cambiado y no se ha podido traer
       for (const name of out) await eraseAt(dir, name);
       await dropEmpty(dir, out.map(folderOf));
       c.kept = await keptFiles(dir);
-      await card([...c.files.values()].filter((f) => c.kept.has(f.file)));
+      await card([...files.values()].filter((f) => c.kept.has(f.file)));
       s.checked = failed.length ? failed : null;
       if (!failed.length) c.given = c.distant = null; // desde ahora se lee de aquí
-      toast(failed.length ? 'Guardada, pero faltan ' + plural(failed.length, 'fichero', 'ficheros') + '.' : todo.length ? 'Guardada en este dispositivo.' : 'Ya estaba al día.');
+      toast(failed.length ? 'Guardada, pero ' + (failed.length === 1 ? 'falta un fichero.' : 'faltan ' + nf(failed.length, 0) + ' ficheros.') + (late.size ? ' De lo que no ha llegado se queda lo que ya tenías.' : '') : todo.length ? 'Guardada en este dispositivo.' : 'Ya estaba al día.');
     } finally { if (awake) awake.release().catch(() => {}); }
   });
 }
@@ -369,6 +381,7 @@ function renderLoose(s) {
 
   const rest = el('div', { class: 'principal resultado' });
   if (s.checked) rest.append(failures('No se han podido guardar:', s.checked));
+  if (c.late.size) rest.append(block(el('h3', { text: c.late.size === 1 ? 'Uno es de antes' : nf(c.late.size, 0) + ' son de antes' }), el('p', { text: 'La última vez no se ' + (c.late.size === 1 ? 'pudo' : 'pudieron') + ' descargar, y se ve cómo ' + (c.late.size === 1 ? 'estaba' : 'estaban') + ': ' + someNames([...c.late]) + '. Pulsa «Poner al día» para volver a intentarlo.' })));
   if (here && here < all.length) {
     rest.append(block(el('h3', { text: 'Faltan ficheros' }), el('p', { text: (c.kept ? 'Aquí hay ' : 'Has elegido ') + nf(here, 0) + ' de ' + nf(all.length, 0) + '. De los demás se ve solo el nombre.' }), more('Elegir más ficheros', 'b')));
   }
@@ -435,7 +448,7 @@ async function renderReading() {
   const byFiles = [steps('Pulsa «Elegir los ficheros» y busca la carpeta «Copia de…».', isAndroid ? 'Mantén el dedo en un fichero hasta que se marque. Después, en el menú ⋮, pulsa «Seleccionar todo».' : isApple ? 'Pulsa ⋯, después «Seleccionar», y marca todos.' : 'Marca todos: Ctrl + A, o ⌘ + A en un Mac.', 'Confirma y escribe la clave de la copia.'),
     button('Elegir los ficheros', () => openFiles(), { class: canPickFolder ? 'b' : 'b principal-b', icon: 'fichero' })];
   main.append(canPickFolder ? block(el('h3', { text: list.length ? 'Abrir otra' : 'Elige su carpeta' }),
-    isAndroid ? steps('Pulsa «Elegir la carpeta». Se abre una ventana de Android.', 'Si la copia está en la nube, abre el menú ☰ de esa ventana y toca tu nube, por ejemplo Drive.', 'Entra en la carpeta «Copia de…», pulsa «Usar esta carpeta» y acepta el permiso que pide.', 'Escribe la clave de la copia.')
+    isAndroid ? steps('Pulsa «Elegir la carpeta». Se abre una ventana de Android.', 'Si la copia está en la nube, abre el menú ☰ de esa ventana y toca tu nube, por ejemplo Drive.', 'Entra en la carpeta de la copia, que suele llamarse «Copia de…», pulsa «Usar esta carpeta» y acepta el permiso que pide.', 'Escribe la clave de la copia.')
       : steps(isApple ? 'Pulsa «Elegir la carpeta» y busca la carpeta «Copia de…», en el dispositivo o en tu nube.' : 'Pulsa «Elegir la carpeta» y busca la carpeta «Copia de…».', isApple ? 'Entra en ella y pulsa «Abrir».' : '', 'Escribe la clave de la copia.'),
     button('Elegir la carpeta', () => openFolder(), { class: 'b principal-b', icon: 'carpeta' }),
     el('details', { class: 'mas', open: filesFirst }, el('summary', { text: isMobile ? '¿No sale tu nube, o no te deja?' : '¿No te deja elegir la carpeta?' }), el('div', { class: 'bloque' }, byFiles)), help)

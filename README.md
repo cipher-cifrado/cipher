@@ -50,7 +50,7 @@ Tú sigues usando tu carpeta de siempre, sin cifrar. Cipher deja en otra una cop
 En un ordenador, con Chrome o Edge:
 
 1. En **Copias**, pulsa **Qué proteger** y elige la carpeta con tus ficheros. Tiene que estar fuera de la nube: si está dentro, se sube también sin cifrar.
-2. Pulsa **Dónde dejarla** y elige otra, por ejemplo «Mi unidad» de Google Drive. Dentro se creará una que se llama «Copia de…».
+2. Pulsa **Dónde dejarla** y elige otra, por ejemplo «Mi unidad» de Google Drive. Dentro se creará una que se llama «Copia de…», o como tú digas.
 3. Escribe una clave, o deja que Cipher cree una frase, y pulsa **Hacer la copia**.
 4. Al terminar, apunta la clave o imprime la hoja de recuperación.
 
@@ -74,7 +74,10 @@ Si la nube no deja elegir la carpeta, se pueden marcar sus ficheros. Y con **Gua
 - **No se pierde nada sin preguntar.** Lo que borras de tu carpeta sigue en la copia, y puede volver a su sitio. Si un fichero cambia, o llega otro con el mismo nombre, se guarda también el de antes.
 - **Sigue a tus ficheros.** Si los mueves o les cambias el nombre, en la copia también cambian, sin volver a cifrarlos.
 - **Se ve sin sacarlo.** Fotos en miniatura y en grande, carpetas y un buscador por nombre, tipo y fecha. Se descifra en memoria solo lo que miras.
-- Los nombres van ocultos. Para encontrar un fichero, búscalo en la copia abierta.
+- **Dice la verdad.** Si algo falta o no se ha podido copiar, lo dice el título, y lo recuerda la próxima vez. «Comparar con tu carpeta» mira los ficheros enteros, no solo su tamaño y su fecha.
+- **Si la nube va con retraso, no escribe.** Ante una copia atrasada o sin su índice, pregunta antes de cambiar nada.
+- **No debe ser tu única copia** de algo que no puedas perder.
+- Los nombres van ocultos, salvo el de la carpeta de la copia, que puedes cambiar. Para encontrar un fichero, búscalo en la copia abierta.
 - Puedes tener varias copias, cambiarles la clave y mover las carpetas de sitio.
 - Lo que elimines se borra también de tu carpeta original, siempre preguntando.
 - Hacer copias necesita Chrome o Edge en un ordenador. Verlas, no: también se puede con Firefox, con Safari y en el móvil.
@@ -99,7 +102,7 @@ La **Ayuda** de la propia aplicación tiene los pasos de todo lo demás: recuper
 - Después de cifrar, **vuelve a abrir el resultado** para comprobar que está bien.
 - Hay **dos implementaciones independientes** (el navegador y `cipher.py`) que se comprueban entre sí.
 
-Con qué está cifrada cada cosa se ve también en la aplicación. De qué no protege, y por qué cada cosa es como es: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). El formato completo: [docs/FORMATO.md](docs/FORMATO.md).
+Con qué está cifrada cada cosa se ve también en la aplicación. De qué no protege, y por qué cada cosa es como es: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). Cómo avisar de un fallo: [SECURITY.md](SECURITY.md). El formato completo: [docs/FORMATO.md](docs/FORMATO.md).
 
 ## Preguntas frecuentes
 
@@ -124,13 +127,14 @@ python3 cipher.py decrypt copia.enc -o salida
 python3 cipher.py decrypt "Copia de Fotos" -o salida      # recuperar la copia de una carpeta
 python3 cipher.py list copia.enc                           # qué hay dentro
 python3 cipher.py verify *.enc                             # ¿siguen enteros?
+python3 cipher.py verify "Copia de Fotos"                 # ¿y está todo lo que dice el índice?
 python3 cipher.py rekey copia.enc                          # cambiar la clave
 echo "secreto" | python3 cipher.py text-encrypt
 python3 cipher.py mailbox-new "Mi nombre"                  # crear un buzón
 python3 cipher.py licenses                                 # licencias, también las de lo que lleva dentro el ejecutable
 ```
 
-La clave se pide por teclado. Para programarlo, usa la variable `CIPHER_PASSWORD` o `--password-file`. Si le das varios ficheros y alguno está dañado, sigue con los demás y al final dice cuál es.
+La clave se pide por teclado. Para programarlo, usa la variable `CIPHER_PASSWORD` o `--password-file`. Si le das varios ficheros y alguno está dañado, sigue con los demás y al final dice cuál es. Termina con 0 si todo ha ido bien, con 1 si algo ha fallado y con 3 si a una copia le falta algún fichero.
 
 ## Licencia
 

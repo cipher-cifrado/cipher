@@ -194,6 +194,11 @@ Pueden aparecer además:
 - `old`: las versiones anteriores. El quinto valor es cuándo dejaron de ser la última. El sexto, igual que en `files`.
 - `before`: con la misma forma que `locks`, las cerraduras de antes, mientras se está cambiando la clave. El índice es lo primero que se escribe con la nueva, así que si el cambio se corta, con ella se abre todo: lo que ya se ha cambiado y lo que no.
 
+- `unread`: las rutas que no se pudieron leer la última vez. `full`: cuándo se copió todo por última vez. Solo sirven para avisar.
+- `late`: en lo que se guarda en un móvil, las rutas que son de una versión anterior, porque la última no se pudo descargar.
+
+Al lado puede haber un `indice anterior.enc`, con la misma forma: es el índice de la vez anterior, por si el otro se pierde.
+
 Si alguna entrada tiene sexto valor, `v` es 2. Si no, es 1, y las versiones de Cipher anteriores a la 2.5 también lo entienden.
 
 Quien solo lea la copia puede no hacer caso de nada de esto. Con probar las cerraduras de `locks` y de `before` se abre todo, aunque los ficheros que hayan cambiado de sitio saldrán donde estaban antes.

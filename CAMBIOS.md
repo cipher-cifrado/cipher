@@ -1,5 +1,41 @@
 # Cambios
 
+## 2.7.0
+
+Copias más fiables. Corrige lo que salió al revisar la 2.6.1. Las copias que ya tengas valen tal como están, y el formato no cambia.
+
+### Copias
+
+- **No se elimina lo que no has visto.** Si un fichero cambia mientras lees la pregunta, no se toca. Antes se perdía la versión nueva.
+- **«Copia al día» solo si lo está.** Si falta un fichero o no se ha podido leer, lo dicen el título, la lista de copias y la vigilancia, y se recuerda la próxima vez que la abras.
+- **«Comparar con tu carpeta»** lee los ficheros enteros. Encuentra los que han cambiado sin cambiar de tamaño ni de fecha, como los contenedores de VeraCrypt.
+- **Si la nube va con retraso, no escribe.** Ante una copia más antigua que la última que hiciste, o sin su índice, puedes ver lo que hay, pero no cambia nada hasta que lo digas.
+- **Guarda también el índice de la vez anterior.** Si el otro se pierde, los ficheros que habías movido siguen en su sitio.
+- **La carpeta de la copia puede llamarse como quieras,** para que su nombre no diga nada en la nube.
+
+### En el móvil y en la web
+
+- Si al poner al día la copia guardada en el móvil no llega algún fichero, se queda el que ya tenías.
+- Si el servidor de la web falla, se abre la última versión que se vio en vez de su página de error.
+- «Compartir» acepta ficheros vacíos, no mezcla dos envíos y avisa si uno se pierde.
+
+### En la terminal
+
+- `verify` y `decrypt` dicen qué falta en una copia, y terminan con el código 3.
+- Al repetir una recuperación, compara el contenido de lo que ya hay. Antes le bastaban el tamaño y la fecha.
+
+### Cómo se publica
+
+- Una versión se publica solo si pasan todas las pruebas en los tres navegadores, está el ejecutable y cada fichero tiene su certificado de procedencia.
+- Las herramientas que se usan al publicar van fijadas por su huella.
+- Los fallos de seguridad se pueden avisar en privado: está en `SECURITY.md`.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.6.1
 
 Arregla las miniaturas que no salían al ver en el móvil una copia que está en la nube. Las copias que ya tengas valen tal como están.

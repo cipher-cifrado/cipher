@@ -7,6 +7,7 @@
  * cambia, o llega otro que se llama igual, el .enc que había se guarda como versión anterior. Si solo cambia de sitio o
  * de nombre, no se vuelve a cifrar: se apunta en el índice. */
 const INDEX = 'indice.enc';
+const LAST_INDEX = 'indice anterior.enc'; // el de la vez anterior, por si el otro se pierde o se estropea
 const OLD_FOLDER = 'Versiones anteriores/'; // con los nombres a la vista. Si van ocultos, se quedan donde estaban
 // Restos del sistema, de programas abiertos y de descargas a medias
 const JUNK = /^(desktop\.ini|thumbs\.db|\.ds_store|~\$.*|\.~lock\..*#|.*\.(crswap|crdownload|opdownload)|\$recycle\.bin|system volume information|\.(trashes|fseventsd|spotlight-v100|temporaryitems)|\.tmp\.drive(down|up)load)$/i;
@@ -148,13 +149,20 @@ class FolderCopy {
    *         igual. `inner` es la ruta que lleva escrita dentro el .enc, si el fichero ha cambiado de sitio desde que se cifró
    * old:    versiones anteriores, [{ path, file, size, mtime, until, inner }]. `until`: cuándo dejó de ser la última
    * before: las cerraduras de antes, mientras se está cambiando la clave
-   * there:  los .enc que había en la carpeta la última vez que se miró */
-  constructor(o) { Object.assign(this, { files: new Map(), old: [], locks: [], before: [], hidden: true, updated: 0, partial: false, source: null }, o); }
+   * there:  los .enc que había en la carpeta la última vez que se miró
+   * unread: los originales que no se pudieron copiar la última vez
+   * full:   la última vez que se copió todo
+   * differ: los que, comparados con el original, no son iguales aunque tengan su tamaño y su fecha
+   * late:   en lo guardado en un dispositivo, los que son de una versión anterior
+   * held:   no se escribe en ella hasta que la persona diga qué hacer */
+  constructor(o) { Object.assign(this, { files: new Map(), old: [], locks: [], before: [], unread: [], differ: new Set(), late: new Set(), hidden: true, updated: 0, full: 0, partial: false, held: false, source: null }, o); }
   get size() { let n = 0; for (const f of this.files.values()) n += f.size; return n; }
   get masters() { return [...this.locks, ...this.before]; }
+  get missing() { return this.there ? [...this.files].filter(([, f]) => !this.there.has(f.file)).map(([path]) => path) : []; } // están en la lista, pero no su .enc
 
   /* Las cosas que escriben en la copia, de una en una: ni dos a la vez aquí, ni otra en otra pestaña. */
-  alone(work) {
+  alone(work, onlyReads) {
+    if (this.held && !onlyReads) return Promise.reject(new C.CipherError('HELD'));
     const locked = () => (navigator.locks
       ? navigator.locks.request('cipher-copia-' + C.hex(this.id), { ifAvailable: true }, (lock) => { if (!lock) throw new C.CipherError('BUSY'); return work(); })
       : work());
@@ -164,8 +172,7 @@ class FolderCopy {
   }
 
   // ---- el índice
-  async saveIndex(motor) {
-    if (this.closed) throw new C.CipherError('ABORTED'); // las cerraduras ya están borradas
+  indexEntry() {
     const locks = (list) => list.map((l) => ({ kdf: Object.assign({}, l.kdf, { salt: C.hex(l.kdf.salt) }), master: C.hex(l.master), recovery: !!l.recovery }));
     const data = {
       v: [...this.files.values(), ...this.old].some((f) => f.inner) ? 2 : 1, // antes de la 2.5 no se entendía `inner`
@@ -174,8 +181,23 @@ class FolderCopy {
       before: this.before.length ? locks(this.before) : undefined,
       files: [...this.files].map(([path, f]) => [path, f.file, f.size, f.mtime, ...(f.inner ? [f.seen || 0, f.inner] : f.seen ? [f.seen] : [])]),
       old: this.old.length ? this.old.map((f) => [f.path, f.file, f.size, f.mtime, f.until, ...(f.inner ? [f.inner] : [])]) : undefined,
+      unread: this.unread.length ? this.unread.slice(0, 1000) : undefined,
+      full: this.full || undefined,
+      late: this.late.size ? [...this.late] : undefined,
     };
-    this.stamp = stampOf(await writeEnc(motor, this.dest, INDEX, [{ kind: 'backup', data: te.encode(JSON.stringify(data)) }], this.locks));
+    return { kind: 'backup', data: te.encode(JSON.stringify(data)) };
+  }
+  async saveIndex(motor) {
+    if (this.closed) throw new C.CipherError('ABORTED'); // las cerraduras ya están borradas
+    this.stamp = stampOf(await writeEnc(motor, this.dest, INDEX, [this.indexEntry()], this.locks));
+  }
+  /* Guarda aparte el índice que hay, antes de cambiarlo. Si no se puede, no pasa nada: es una comodidad. */
+  async keepIndex() {
+    if (!this.files.size) return;
+    try {
+      const file = await fileAt(this.dest, INDEX);
+      if (stampOf(file) === this.stamp) await writeAt(this.dest, LAST_INDEX, (sink) => sink.write(file), (made) => { if (made.size !== file.size) throw new C.CipherError('DAMAGED'); });
+    } catch (e) { /* se queda el que hubiera */ }
   }
   static parse(text) {
     let d;
@@ -186,6 +208,7 @@ class FolderCopy {
       id: C.unhex(d.id), name: d.name, hidden: d.hidden, updated: d.updated, locks: locks(d.locks), before: locks(d.before),
       files: new Map(d.files.map(([path, file, size, mtime, seen, inner]) => [path, { file, size, mtime, seen: seen || undefined, inner }])),
       old: (d.old || []).map(([path, file, size, mtime, until, inner]) => ({ path, file, size, mtime, until, inner })),
+      unread: d.unread || [], full: d.full || 0, late: new Set(d.late),
     });
   }
   static async fromIndex(motor, p, file) {
@@ -202,19 +225,28 @@ class FolderCopy {
     const caches = [new Map(), new Map()];
     const open = async (file) => openForgiving(motor, { file, info: await C.inspect(file) }, { key }, caches, task);
     try {
-      if (await hasFile(dest, INDEX)) {
+      for (const name of [INDEX, LAST_INDEX]) if (await hasFile(dest, name)) {
         try {
-          const file = await fileAt(dest, INDEX);
+          const file = await fileAt(dest, name);
           const copy = await FolderCopy.fromIndex(motor, await open(file), file);
           copy.dest = dest;
+          copy.there = await copy.names();
+          if (name === LAST_INDEX) { // manda lo que lleva dentro cada .enc. De este índice se saca dónde estaba lo que se había movido, y lo que falta
+            const { files, old } = copy;
+            copy.hints = new Map([...old.map((f) => [f.path, f]), ...files].map(([path, f]) => [f.file, { path, was: [f.inner || path, f.size, f.mtime].join('|') }]));
+            Object.assign(copy, { files: new Map(), old: [] });
+            await copy.adopt(motor, copy.there, task);
+            for (const [path, f] of files) if (!copy.files.has(path) && !copy.there.has(f.file)) copy.files.set(path, f);
+            copy.rebuilt = 'anterior';
+          }
           return copy;
-        } catch (e) { if (!BROKEN.includes(e.code)) throw e; }
+        } catch (e) { if (!BROKEN.includes(e.code) && !(name === LAST_INDEX && /^BAD_KEY/.test(e.code))) throw e; }
       }
       const copy = new FolderCopy({ id: C.random(16), name: dest.name.replace(/^Copia de /, ''), dest, hidden: true });
-      const names = await copy.names();
-      names.delete(INDEX);
+      const names = copy.there = await copy.names();
       let wrong = null;
       for (const name of names) {
+        if (name === INDEX) continue;
         try {
           const file = await fileAt(dest, name);
           const p = await open(file);
@@ -226,7 +258,7 @@ class FolderCopy {
       if (!copy.locks.length) throw wrong || new C.CipherError('NOT_COPY');
       await copy.adopt(motor, names, task);
       copy.hidden = ![...copy.files].some(([path, f]) => f.file === path + '.enc');
-      copy.rebuilt = true;
+      copy.rebuilt = 'ficheros';
       return copy;
     } finally { motor.close(); for (const c of caches) for (const m of c.values()) C.wipe(m); }
   }
@@ -237,9 +269,9 @@ class FolderCopy {
     if (stampOf(file) === this.stamp) return;
     try {
       const p = await motor.call('open', { source: file, creds: { masters: this.masters } });
-      const { id, name, hidden, updated, locks, before, files, old, stamp } = await FolderCopy.fromIndex(motor, p, file);
+      const { id, name, hidden, updated, locks, before, files, old, unread, full, stamp } = await FolderCopy.fromIndex(motor, p, file);
       await motor.call('close', { sid: p.sid });
-      Object.assign(this, { id, name, hidden, updated, locks, before, files, old, stamp });
+      Object.assign(this, { id, name, hidden, updated, locks, before, files, old, unread, full, stamp, there: await this.names() });
     } catch (e) {
       if (e.code === 'BAD_KEY') throw new C.CipherError('KEY_CHANGED');
       if (!BROKEN.includes(e.code)) throw e; // si está roto, vale lo que ya se sabía
@@ -253,6 +285,7 @@ class FolderCopy {
     const look = async (dir, path) => {
       for await (const h of dir.values()) {
         if (h.kind === 'directory') await look(h, path + h.name + '/');
+        else if (path + h.name === LAST_INDEX) continue;
         else if (/\.enc$/i.test(h.name)) s.add(path + h.name);
         else if (/\.enc\.crswap$/i.test(h.name)) this.scraps.push(path + h.name);
       }
@@ -337,14 +370,16 @@ class FolderCopy {
         if (p.entries.length !== 1 || e.kind) continue;
         const stray = strays.get(mark(e.name, e));
         if (stray) { stray.file = name; strays.delete(mark(e.name, e)); continue; } // le han cambiado el nombre, o se cortó al moverlo
-        const found = { file: name, size: e.size, mtime: e.mtime };
-        const now = this.files.get(e.name);
-        const latest = () => { this.files.set(e.name, found); made.set(e.name, p.created); };
+        const hint = this.hints && this.hints.get(name);
+        const path = hint && hint.was === mark(e.name, e) ? hint.path : e.name;
+        const found = { file: name, size: e.size, mtime: e.mtime, inner: path === e.name ? undefined : e.name };
+        const now = this.files.get(path);
+        const latest = () => { this.files.set(path, found); made.set(path, p.created); };
         if (!now || !names.has(now.file)) { latest(); continue; }
-        if (!made.has(e.name)) made.set(e.name, await look(now.file).then((x) => x.created, () => -1)); // -1: no se puede abrir
-        const until = made.get(e.name);
-        if (p.created <= until) { this.old.push(Object.assign(found, { path: e.name, until })); continue; }
-        if (until >= 0) this.old.push(Object.assign({}, now, { path: e.name, until: p.created }));
+        if (!made.has(path)) made.set(path, await look(now.file).then((x) => x.created, () => -1)); // -1: no se puede abrir
+        const until = made.get(path);
+        if (p.created <= until) { this.old.push(Object.assign(found, { path, until })); continue; }
+        if (until >= 0) this.old.push(Object.assign({}, now, { path, until: p.created }));
         latest();
       } catch (e) { if (e.code === 'ABORTED') throw e; } // no es de esta copia: se deja donde está
     }
@@ -362,7 +397,7 @@ class FolderCopy {
       if (p.entries.length !== 1 || e.name !== (now.inner || f.path)) return 'ajeno';
       Object.assign(now, { size: e.size, mtime: e.mtime }); // el índice podía ir un paso por detrás
       if (e.size !== f.size) return 'otro';
-      if (e.mtime === f.mtime) return 'igual';
+      if (e.mtime === f.mtime && !this.differ.has(f.path)) return 'igual';
       if (!(await this.sameContent(motor, p.sid, f))) return 'otro';
       now.seen = f.mtime; // solo cambia la fecha: se recuperó, o se copió a otro ordenador
       return 'igual';
@@ -402,6 +437,7 @@ class FolderCopy {
     }
     names.add(file);
     this.files.set(f.path, { file, size: f.size, mtime: f.mtime });
+    this.differ.delete(f.path);
     if (keep) { this.old.push(Object.assign(keep, { until: Date.now() })); report.kept++; }
     return true;
   }
@@ -420,6 +456,30 @@ class FolderCopy {
     const here = new Set([...found, ...failed].map((f) => f.path));
     const away = [...this.files.keys()].filter((p) => !here.has(p) && !closed.some((c) => p.startsWith(c)));
     return { found, failed, news, away };
+  }
+  /* Compara enteros los originales con lo que hay de ellos en la copia. Mirar solo el tamaño y la fecha es mucho más rápido, y es
+   * lo que se hace al actualizar, pero hay programas que cambian un fichero y le dejan la fecha que tenía. */
+  async match(task) {
+    task.show.phase('Mirando tu carpeta');
+    const { found, failed, news, away } = await this.look(task);
+    const fresh = new Set(news.map((f) => f.path));
+    const list = found.filter((f) => !fresh.has(f.path));
+    const differ = [];
+    const m = meter(task.show, this.id, 'Comparando', list);
+    await inLanes(task, list, async (motor, f) => {
+      let p = null;
+      try {
+        p = await this.open(motor, f.path, this.files.get(f.path));
+        if (!(await this.sameContent(motor, p.sid, f, (d, t) => m.at(f, t ? d / t : 0)))) differ.push(f.path);
+      } catch (e) {
+        if (e.code === 'ABORTED' || FATAL.includes(e.name)) throw e;
+        failed.push({ path: f.path, error: e });
+      } finally { if (p && !motor.closed) await motor.call('close', { sid: p.sid }); }
+      m.end(f);
+    });
+    task.check();
+    this.differ = new Set(differ);
+    return { same: list.filter((f) => !this.differ.has(f.path) && !failed.some((x) => x.path === f.path)).length, differ, news: [...fresh], away, failed };
   }
   /* Lo que ha cambiado de sitio o de nombre en la carpeta original: falta uno, y hay uno nuevo que ocupa lo mismo, tiene su
    * nombre o su fecha y, comparados enteros, llevan lo mismo. Devuelve las rutas nuevas. */
@@ -480,6 +540,7 @@ class FolderCopy {
     task.show.phase('Mirando qué hay de nuevo');
     const motor = task.motor();
     await this.refresh(motor);
+    await this.keepIndex();
     if (this.before.length) await this.rekey(task); // el cambio de clave se había quedado a medias
     const names = this.there = await this.names();
     this.taken = new Set([INDEX, ...names, ...[...this.files.values()].map((f) => f.file)].map(plain));
@@ -490,7 +551,7 @@ class FolderCopy {
     const still = away.filter((p) => names.has(this.files.get(p).file));
     const moved = await this.follow(task, news, still, names);
     const gone = still.filter((p) => this.files.has(p));
-    const todo = [...new Set([...news.filter((f) => !moved.has(f.path)), ...found.filter((f) => !names.has(this.files.get(f.path) ? this.files.get(f.path).file : ''))])];
+    const todo = [...new Set([...news.filter((f) => !moved.has(f.path)), ...found.filter((f) => this.differ.has(f.path)), ...found.filter((f) => !names.has(this.files.get(f.path) ? this.files.get(f.path).file : ''))])];
     for (const p of lost) { // si queda alguna versión anterior, más vale eso
       const [last] = this.old.filter((f) => f.path === p).sort((a, b) => b.until - a.until);
       if (last) { this.old.splice(this.old.indexOf(last), 1); this.files.set(p, { file: last.file, size: last.size, mtime: last.mtime, inner: last.inner }); }
@@ -521,7 +582,11 @@ class FolderCopy {
       });
     } catch (e) { fatal = e; }
     report.stopped = task.cancelled;
-    if (!task.cancelled && !fatal) this.updated = Date.now();
+    if (!task.cancelled && !fatal) {
+      this.updated = Date.now();
+      this.unread = failed.map((f) => f.path);
+      if (!failed.length && !lost.length) this.full = this.updated;
+    }
     task.show.phase('Guardando el índice');
     const last = task.cancelled ? new Motor(true) : motor; // el otro se cerró al cancelar
     try { await this.saveIndex(last); } catch (e) { if (!fatal) throw e; } finally { last.close(); }
@@ -561,6 +626,7 @@ class FolderCopy {
       const was = { files: new Map(this.files), old: this.old };
       list = take();
       try { await this.saveIndex(motor); } catch (e) { Object.assign(this, was); throw e; }
+      await eraseAt(this.dest, LAST_INDEX).catch(() => {}); // ahí seguirían apuntados
     } finally { motor.close(); }
     for (const f of list) await eraseAt(this.dest, f.file);
     if (!this.hidden) await dropEmpty(this.dest, list.map((f) => folderOf(f.file)));
@@ -574,6 +640,7 @@ class FolderCopy {
     const was = { locks: this.locks, before: this.before };
     Object.assign(this, { locks, before: this.masters });
     try { await this.saveIndex(motor); } catch (e) { Object.assign(this, was); throw e; }
+    await eraseAt(this.dest, LAST_INDEX); // se abre con la clave de antes
     motor.close();
   }
   /* Después, cada .enc. El contenido no se vuelve a cifrar: se le pone otra cabecera. */
@@ -669,11 +736,11 @@ function copiesDB(mode, work) {
 const rememberedCopies = async () => (canRemember ? copiesDB('readonly', (s) => s.getAll()).catch(() => []) : []);
 const forgetCopy = (id) => copiesDB('readwrite', (s) => s.delete(id)).catch(() => {});
 async function rememberCopy(c, watch) {
-  if (!canRemember) return;
+  if (!canRemember || c.held) return;
   const id = C.hex(c.id);
   try {
     for (const r of await rememberedCopies()) if (r.id !== id && await r.dest.isSameEntry(c.dest)) await forgetCopy(r.id); // la misma, con el índice rehecho
-    await copiesDB('readwrite', (s) => s.put({ id, name: c.name, source: c.source, dest: c.dest, updated: c.updated, watch: !!watch }));
+    await copiesDB('readwrite', (s) => s.put({ id, name: c.name, source: c.source, dest: c.dest, updated: c.updated, watch: !!watch, issues: !!(c.unread && (c.unread.length || c.missing.length)) }));
   } catch (e) { /* sin almacenamiento: habrá que elegir las carpetas cada vez */ }
 }
 if (!canRemember) try { indexedDB.deleteDatabase('cipher'); } catch (e) { /* no hay */ } // lo que recordaba la 2.1
