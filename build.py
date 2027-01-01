@@ -93,6 +93,9 @@ def licences():
 
 # ---------------------------------------------------------------- montaje
 version = text("VERSION").strip()
+assert re.fullmatch(r"\d+\.\d+\.\d+", version), "VERSION no lleva un número de versión: %r" % version
+assert 'VERSION = "%s"' % version in text("cipher.py"), "cipher.py no lleva el mismo número que VERSION"
+assert "## %s\n" % version in text("CAMBIOS.md"), "En CAMBIOS.md faltan las notas de la versión %s" % version
 LIC = licences()
 LICENSE = text("LICENSE").strip()
 
