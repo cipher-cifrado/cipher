@@ -54,48 +54,91 @@ async function squareOf(blob, kind) {
     return draw(node, node.videoWidth || node.naturalWidth || THUMB, node.videoHeight || node.naturalHeight || THUMB);
   } finally { URL.revokeObjectURL(url); node.removeAttribute('src'); if (kind === 'video') node.load(); }
 }
-/* Las miniaturas: tres a la vez, primero las que se están viendo, y guardando solo las últimas. */
+/* Las miniaturas: tres a la vez, las de lo que se está viendo, y guardando solo las últimas. En una copia que está en la nube
+ * cada una es una descarga, y puede fallar o quedarse a medias sin que nadie lo diga. Por eso la que tarda deja pasar a otra, y
+ * la que no sale se vuelve a pedir mientras siga a la vista. */
+const TURNS = 3;
+const SLOW = 8000; // ms. Desde aquí no se la espera para empezar otra
+const LOST = (size, n) => (2e4 + size / 200) * (n + 1); // ms. Desde aquí se da por perdida: 20 s, y lo que tardaría a 200 KB por segundo. Cada vez, más
+const AFLOAT = 6e7; // lo que pueden sumar cuando son más de tres, para no llenar la memoria
+const AGAIN = [2, 5, 15, 30, 60]; // segundos hasta volver a pedirla
 class Thumbs {
-  constructor(s) { Object.assign(this, { s, made: new Map(), wanted: new Map(), motors: new Set(), idle: [], running: 0 }); }
+  constructor(s) { Object.assign(this, { s, made: new Map(), seen: new Map(), wanted: new Set(), doing: new Map(), tries: new Map(), motors: [], n: 0, slow: 0 }); }
   static key(f) { return (f.enc || f.sid + '-' + f.index) + '|' + f.size + '|' + f.mtime; }
   static possible(f) { const pv = f.size > 0 && f.size <= THUMB_FROM && previewKind(f.name, f.size); return pv && (pv.kind === 'imagen' || pv.kind === 'video') ? pv : null; }
-  want(f, place) {
+  /* paint(miniatura) cuando esté, paint(null, true) mientras se espera y paint(null) si no la va a haber */
+  want(f, paint) {
     const k = Thumbs.key(f);
     const have = this.made.get(k);
-    if (have === undefined) { this.wanted.set(k, { f, place }); this.pump(); return; }
-    if (!have) return; // no se pudo
+    if (have === null) return; // no la tiene
+    this.seen.set(k, { f, paint });
+    if (!have) { paint(null, true); this.ask(k); return; }
     this.made.delete(k); // pasa a ser la última usada
     this.made.set(k, have);
-    place(have);
+    paint(have);
   }
-  leave(f) { this.wanted.delete(Thumbs.key(f)); }
-  pump() { while (this.running < 3 && this.wanted.size && !this.closed) { this.running++; this.lane().finally(() => { this.running--; }); } }
-  async lane() {
-    const { copy, session } = this.s;
-    const motor = session ? session.motor : this.idle.pop() || new Motor(true);
-    if (!session) this.motors.add(motor);
-    while (this.wanted.size && !this.closed) {
-      const [k, { f, place }] = this.wanted.entries().next().value;
+  leave(f) { const k = Thumbs.key(f); for (const m of [this.seen, this.wanted, this.tries]) m.delete(k); }
+  leaveAll() { for (const m of [this.seen, this.wanted, this.tries]) m.clear(); }
+  ask(k) { if (!this.closed && this.seen.has(k) && !this.made.has(k) && !this.doing.has(k)) { this.wanted.add(k); this.pump(); } }
+  pump() {
+    while (this.wanted.size && !this.closed && this.doing.size - this.slow < TURNS) {
+      const [k] = this.wanted;
+      const x = this.seen.get(k);
+      const load = [...this.doing.values()].reduce((a, size) => a + size, x.f.size);
+      if (this.doing.size >= TURNS && (load > AFLOAT || this.doing.size >= 3 * TURNS)) return;
       this.wanted.delete(k);
-      let cv = null;
-      try {
-        const pv = Thumbs.possible(f);
-        cv = await squareOf(await reading(session || { copy, motor }, f, (sid, i) => entryBlob(motor, sid, i, pv.type)), pv.kind);
-      } catch (e) { /* se queda el dibujo de su tipo */ }
-      if (this.closed) { if (cv) cv.width = 0; break; }
-      this.made.set(k, cv);
-      if (cv) place(cv);
-      for (const [old, c] of this.made) { // lo que hace rato que no se ve
-        if (this.made.size <= KEEP) break;
-        this.made.delete(old);
-        if (c) { c.remove(); c.width = 0; }
-      }
+      this.doing.set(k, x.f.size);
+      this.run(k, x);
     }
-    if (!this.closed && !session) this.idle.push(motor);
+  }
+  async run(k, { f, paint }) {
+    const { copy, session } = this.s;
+    if (!session && this.motors.length < TURNS) this.motors.push(new Motor(true));
+    const motor = session ? session.motor : this.motors[this.n++ % TURNS];
+    let late = 0;
+    let lost;
+    const timer = setTimeout(() => { late = 1; this.slow++; this.pump(); }, SLOW);
+    const work = this.make(f, session || { copy, motor }).then((cv) => this.keep(k, cv, paint)); // aunque llegue cuando ya no se la esperaba
+    const ok = await Promise.race([work, new Promise((r) => { lost = setTimeout(r, LOST(f.size, this.tries.get(k) || 0)); })]).catch(() => false);
+    clearTimeout(timer);
+    clearTimeout(lost);
+    this.slow -= late;
+    this.doing.delete(k);
+    if (this.closed) return;
+    if (!ok) this.later(k);
+    this.pump();
+  }
+  keep(k, cv, paint) { // cv, null: no la tiene
+    if (this.closed || this.made.has(k)) { if (cv) cv.width = 0; return true; }
+    this.made.set(k, cv);
+    (this.seen.get(k) || { paint }).paint(cv); // puede que ahora esté en otro hueco
+    for (const [old, c] of this.made) { // lo que hace rato que no se ve
+      if (this.made.size <= KEEP) break;
+      this.made.delete(old);
+      if (c) { c.remove(); c.width = 0; }
+    }
+    return true;
+  }
+  async make(f, from) {
+    const pv = Thumbs.possible(f);
+    let blob;
+    try { blob = await reading(from, f, (sid, i) => entryBlob(from.motor, sid, i, pv.type)); } catch (e) {
+      if (BROKEN.includes(e.code) && !(from.copy && from.copy.distant)) return null; // de la nube puede haber llegado a medias
+      throw e;
+    }
+    return squareOf(blob, pv.kind).catch(() => null); // este navegador no lo entiende
+  }
+  later(k) {
+    const box = this.seen.get(k);
+    const n = this.tries.get(k) || 0;
+    if (!box) return; // ya no se ve. Al volver a ella se pide otra vez
+    if (n === AGAIN.length) { box.paint(null); return; }
+    this.tries.set(k, n + 1);
+    setTimeout(() => this.ask(k), AGAIN[n] * 1000);
   }
   end() {
     this.closed = true;
-    this.wanted.clear();
+    this.leaveAll();
     for (const m of this.motors) m.close();
     for (const c of this.made.values()) if (c) { c.remove(); c.width = 0; }
     this.made.clear();
@@ -167,7 +210,11 @@ function explorer(s) {
     for (const { target, isIntersecting } of entries) {
       if (!s.thumbs) return; // se ha cerrado u ocultado
       if (!isIntersecting) s.thumbs.leave(target.file);
-      else if (!$('canvas', target)) s.thumbs.want(target.file, (cv) => { if (target.isConnected) { cv.setAttribute('aria-hidden', 'true'); target.append(cv); } });
+      else if (!$('canvas', target)) s.thumbs.want(target.file, (cv, coming) => {
+        if (!target.isConnected) return;
+        target.classList.toggle('viene', !!coming);
+        if (cv) { cv.setAttribute('aria-hidden', 'true'); target.append(cv); }
+      });
     }
   }, { root: list, rootMargin: '200px' });
   const more = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) add(BATCH); }, { root: list, rootMargin: '900px' });
@@ -319,7 +366,7 @@ function explorer(s) {
 
     // --- y la lista
     if (!s.loose || c.readable) s.thumbs = s.thumbs || new Thumbs(s);
-    if (s.thumbs) s.thumbs.wanted.clear();
+    if (s.thumbs) s.thumbs.leaveAll();
     seen.disconnect();
     more.disconnect();
     shown = 0;
