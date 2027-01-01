@@ -43,9 +43,9 @@ Si un virus estropea tus originales, la siguiente actualización no se lleva por
 
 **Qué se da por copiado.** Al actualizar se miran el tamaño y la fecha de cada fichero, no su contenido. Un programa que cambie un fichero sin tocar ninguno de los dos pasaría inadvertido: para eso está «Comparar con tu carpeta», que los lee enteros. «Comprobar que todo se abre» mira solo la copia, y detecta también lo que falta.
 
-Al eliminar un fichero se vuelve a mirar justo antes de borrarlo, y si ha cambiado desde que se hizo la pregunta no se toca. Entre esa mirada y el borrado quedan unas milésimas que el navegador no deja cerrar.
+Al eliminar un fichero se vuelve a mirar justo antes de borrarlo, y si ha cambiado desde que se hizo la pregunta, o no es igual byte a byte que lo que hay en la copia, no se toca. Entre esa mirada y el borrado quedan unas milésimas que el navegador no deja cerrar.
 
-Alguien que pueda escribir en la copia podría borrar ficheros, y Cipher avisa de los que falten. También podría reponer una versión antigua de uno, y lo detecta «Comprobar que todo se abre». Si repone además un índice antiguo, verías la copia tal como estaba ese día; Cipher lo nota si la última la hiciste desde ese mismo navegador, y no escribe nada en ella hasta que le digas qué hacer. Lo mismo si falta el índice: lo más normal es que la nube no haya terminado de sincronizar. Al lado del índice se guarda el de la vez anterior, también cifrado. Se borra al cambiar la clave y al eliminar ficheros.
+Alguien que pueda escribir en la copia podría borrar ficheros, y Cipher avisa de los que falten. También podría reponer una versión antigua de uno, y lo detecta «Comprobar que todo se abre». Si repone además un índice antiguo, verías la copia tal como estaba ese día; Cipher lo nota si la última la hiciste desde ese mismo navegador, y no escribe nada en ella hasta que le digas qué hacer. También si pasa con la copia ya abierta. Lo mismo si falta el índice: lo más normal es que la nube no haya terminado de sincronizar. Al lado del índice se guarda el de la vez anterior, también cifrado. Se borra al cambiar la clave y al eliminar ficheros.
 
 Dos ordenadores que actualicen a la vez la misma copia no se coordinan entre sí. No se pierde contenido, pero manda el último índice que se suba: es mejor hacerlo desde uno solo cada vez.
 
@@ -94,4 +94,4 @@ También puedes construirla tú. `python3 build.py` no necesita instalar nada y 
 
 En [SECURITY.md](../SECURITY.md) está cómo hacerlo en privado.
 
-Nadie ajeno al proyecto ha auditado Cipher de forma profesional. En enero de 2027 se revisó la versión 2.6.1 con otra herramienta de inteligencia artificial, y de ahí salieron los arreglos de la 2.7.0. Esa revisión no evaluó el cifrado. Si te juegas mucho, tenlo en cuenta.
+Nadie ajeno al proyecto ha auditado Cipher de forma profesional. En enero de 2027 se revisaron la 2.6.1 y la 2.7.0 con otra herramienta de inteligencia artificial, y de ahí salieron los arreglos de la 2.7.0 y la 2.7.1. Esas revisiones no evaluaron el cifrado. Si te juegas mucho, tenlo en cuenta.

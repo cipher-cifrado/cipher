@@ -49,7 +49,7 @@ async function addFiles(list) { // [{ file, path }]
   showError(null);
   if (!S.items.length && list.length > 1) { // la carpeta de una copia: con el índice basta para empezar, y los demás no se tocan aún
     const index = list.filter(({ file }) => file.name === INDEX);
-    const rest = list.filter(({ file }) => file.name !== INDEX && file.name !== LAST_INDEX && !JUNK.test(file.name));
+    const rest = list.filter(({ file }) => file.name !== INDEX && !JUNK.test(file.name));
     if (index.length === 1 && rest.every(({ file }) => /\.enc$/i.test(file.name))) { S.given = around(index[0], rest); list = index; }
   }
   const many = list.length > 400;

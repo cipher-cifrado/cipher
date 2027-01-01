@@ -64,7 +64,7 @@ const AFLOAT = 6e7; // lo que pueden sumar cuando son más de tres, para no llen
 const AGAIN = [2, 5, 15, 30, 60]; // segundos hasta volver a pedirla
 class Thumbs {
   constructor(s) { Object.assign(this, { s, made: new Map(), seen: new Map(), wanted: new Set(), doing: new Map(), tries: new Map(), motors: [], n: 0, slow: 0 }); }
-  static key(f) { return (f.enc || f.sid + '-' + f.index) + '|' + f.size + '|' + f.mtime; }
+  static key(f) { return [f.enc || f.sid + '-' + f.index, f.size, f.mtime, f.made || ''].join('|'); }
   static possible(f) { const pv = f.size > 0 && f.size <= THUMB_FROM && previewKind(f.name, f.size); return pv && (pv.kind === 'imagen' || pv.kind === 'video') ? pv : null; }
   /* paint(miniatura) cuando esté, paint(null, true) mientras se espera y paint(null) si no la va a haber */
   want(f, paint) {
@@ -187,7 +187,7 @@ function explorer(s) {
   function read() {
     versions = new Map();
     for (const f of c.old) versions.set(f.path, (versions.get(f.path) || 0) + 1);
-    all = (s.entries ? s.entries.map((f) => Object.assign({}, f, { group: groupOf(f.name) })) : [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, inner: f.inner, late: c.late.has(name), group: groupOf(name) }))).sort((a, b) => byName.compare(a.name, b.name));
+    all = (s.entries ? s.entries.map((f) => Object.assign({}, f, { group: groupOf(f.name) })) : [...c.files].map(([name, f]) => ({ name, size: f.size, mtime: f.mtime, enc: f.file, inner: f.inner, made: f.made, late: c.late.has(name), group: groupOf(name) }))).sort((a, b) => byName.compare(a.name, b.name));
     all.forEach((f, i) => { const d = new Date(f.mtime); Object.assign(f, { n: i, year: d.getFullYear(), month: d.getMonth() }); });
     if (look.picked) for (const p of look.picked) if (!c.files.has(p)) look.picked.delete(p);
     const ready = all.filter((f) => hasEnc(s, f));

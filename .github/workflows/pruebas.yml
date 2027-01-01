@@ -70,25 +70,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: ¿Se publica desde aquí?
-        id: modo
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           modo=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
-          echo "modo=$modo" >> "$GITHUB_OUTPUT"
-          if [ "$modo" != workflow ]; then echo "::warning::La web se está publicando directamente desde la rama, sin esperar a las pruebas. Para que salga de aquí: Settings, Pages, Source, GitHub Actions."; fi
+          if [ "$modo" != workflow ]; then echo "::error::La web no sale de aquí, sino directamente de la rama, sin esperar a las pruebas. Se cambia en Settings, Pages, Source, GitHub Actions."; exit 1; fi
       - name: Solo lo que necesita la web
-        if: steps.modo.outputs.modo == 'workflow'
         run: |
           mkdir _web
           cp -r index.html cipher.html sw.js manifest.webmanifest assets LICENSE _web/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: steps.modo.outputs.modo == 'workflow'
         with: { path: _web }
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: web
-        if: steps.modo.outputs.modo == 'workflow'
       - name: Lo que se sirve es lo de este commit
-        if: steps.modo.outputs.modo == 'workflow'
         env: { WEB: '${{ steps.web.outputs.page_url }}' }
         run: |
           for i in $(seq 1 20); do

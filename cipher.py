@@ -55,7 +55,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.7.0"
+VERSION = "2.7.1"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)
@@ -961,6 +961,7 @@ class Opener:
 
     def __init__(self, args) -> None:
         self.args, self.pw, self.box, self.masters, self.moved = args, None, None, {}, {}
+        self.named: dict[str, str] = {}  # .enc -> la ruta que le da el índice
         self.missing: list[str] = []  # lo que un índice dice que tendría que estar, y no está
         self.keyfile = keyfile_digest(getattr(args, "keyfile", None))
 
@@ -997,8 +998,13 @@ def sealed_in(paths: list[str], opener: Opener) -> list[str]:
             raise CipherError("EMPTY", f"{p} no tiene ningún .enc dentro.")
         index, last = os.path.join(p, INDEX), os.path.join(p, LAST_INDEX)
         good = os.path.isfile(index) and learn(index, opener)
-        if good:
+        mine = os.path.normpath(last) in opener.named  # antes de la 2.7.1 un fichero podía llamarse así
+        if good and not mine:
             found = [x for x in found if x != last]
+        elif good:
+            if os.path.isfile(last) and is_index(last, opener):  # y la 2.7.0 pudo escribir encima
+                found = [x for x in found if x != last]
+                opener.missing.append(opener.named[os.path.normpath(last)])
         elif os.path.isfile(last) and learn(last, opener, whole=False):
             sys.stderr.write(f"Se usa {last}, el de la vez anterior. Lo que hayas movido después sale donde estaba.\n")
         else:
@@ -1021,6 +1027,7 @@ def learn(index: str, opener: Opener, whole: bool = True) -> bool:
             k = lk["kdf"]
             opener.masters[(Kdf(k["id"], k["p1"], k["p2"], k["p3"], bytes.fromhex(k["salt"])), 3)] = bytes.fromhex(lk["master"])
         for path, enc, size, mtime, *more in data["files"] + (data.get("old") or []):
+            opener.named[os.path.normpath(os.path.join(os.path.dirname(index), enc))] = path
             if len(more) == 2:
                 opener.moved[os.path.normpath(os.path.join(os.path.dirname(index), enc))] = path, (more[1], size, mtime)
         if whole:
@@ -1030,6 +1037,14 @@ def learn(index: str, opener: Opener, whole: bool = True) -> bool:
         if getattr(e, "code", "") not in ("", "DAMAGED", "TRUNCATED", "HEADER", "NOT_CIPHER"):
             raise
         sys.stderr.write(f"{index} está dañado.\n")
+        return False
+
+
+def is_index(path: str, opener: Opener) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return any(e.kind == "backup" for e in opener(f).entries)
+    except CipherError:
         return False
 
 
