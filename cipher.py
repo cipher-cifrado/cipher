@@ -55,7 +55,7 @@ except ImportError as _e:  # pragma: no cover
     sys.stderr.write("Falta la biblioteca de cifrado. Instálala con:  pip install --upgrade cryptography\n")
     raise SystemExit(2) from _e
 
-VERSION = "2.7.1"
+VERSION = "2.7.2"
 
 # --------------------------------------------------------------------------- #
 # Constantes del formato (docs/FORMATO.md)
@@ -71,6 +71,11 @@ KEM_XWING, KEM_CT = 1, 1120
 CHUNK_LOG2 = 20
 MIN_CONTENT = 128
 MAX_MANIFEST = 32 * 1024 * 1024
+MAX_ARGON2 = 16_777_216  # memoria en KiB por pasadas: lo que puede pedir una cerradura, y también todas las de un fichero
+MAX_PBKDF2 = 10_000_000
+MAX_TIME = 8.64e15  # la fecha más lejana que entiende JavaScript, en milisegundos
+MAX_CARD_NAME = 200  # bytes
+MAX_KEYFILE = 500_000_000
 NONCE0 = bytes(12)
 
 LEVELS = {
@@ -154,9 +159,9 @@ class Kdf:
 
     def check(self) -> "Kdf":
         if self.id == KDF_ARGON2ID:
-            ok = 8192 <= self.p1 <= 2097152 and 1 <= self.p2 <= 20 and 1 <= self.p3 <= 16 and self.p1 * self.p2 <= 16777216
+            ok = 8192 <= self.p1 <= 2097152 and 1 <= self.p2 <= 20 and 1 <= self.p3 <= 16 and self.p1 * self.p2 <= MAX_ARGON2
         else:
-            ok = self.id == KDF_PBKDF2 and 100_000 <= self.p1 <= 10_000_000 and self.p2 == 0 and self.p3 == 0
+            ok = self.id == KDF_PBKDF2 and 100_000 <= self.p1 <= MAX_PBKDF2 and self.p2 == 0 and self.p3 == 0
         if not ok:
             raise CipherError("HEADER", "derivación de clave fuera de los límites admitidos")
         return self
@@ -216,13 +221,19 @@ def password_bytes(password: str, version: int) -> bytes:
     return (code or unicodedata.normalize("NFC", password)).encode("utf-8")
 
 
-def keyfile_digest(path: Optional[str]) -> Optional[bytes]:
+def keyfile_digest(path: Optional[str], new: bool = False) -> Optional[bytes]:
+    """`new`: para cifrar con él. Al abrir vale cualquiera, porque hasta la 2.7.1 no se miraba."""
     if not path:
         return None
-    h = hashlib.sha256()
+    h, size = hashlib.sha256(), 0
     with open(path, "rb") as f:
         for blk in iter(lambda: f.read(1 << 20), b""):
             h.update(blk)
+            size += len(blk)
+    if new and not size:
+        raise CipherError("KEYFILE", "Ese fichero llave está vacío: no protege nada. Elige otro.")
+    if new and size > MAX_KEYFILE:
+        raise CipherError("KEYFILE", "Elige un fichero llave de 500 MB como mucho, para que la aplicación también pueda usarlo.")
     return h.digest()
 
 
@@ -270,16 +281,27 @@ class XWing:
 
 
 def mailbox_card(public: bytes, name: str) -> bytes:
-    return bytes([1, KEM_XWING]) + public + name.encode("utf-8")
+    return bytes([1, KEM_XWING]) + public + card_name(name)
+
+
+def card_name(name: str) -> bytes:
+    b = name.encode("utf-8")
+    if not 1 <= len(b) <= MAX_CARD_NAME:
+        raise CipherError("NAME", f"El nombre del buzón es demasiado largo: {len(b)} bytes, y caben {MAX_CARD_NAME}." if b else "El buzón necesita un nombre.")
+    return b
 
 
 def read_mailbox_card(text: str) -> tuple[bytes, str]:
     """Admite el enlace completo (…#para=…) o solo la ficha."""
     m = re.search(r"para=([A-Za-z0-9_-]+)", text)
     b = from_base64(m.group(1) if m else text.strip())
-    if not b or not 1218 <= len(b) <= 1418 or b[0] != 1 or b[1] != KEM_XWING:
-        raise CipherError("CARD", "Eso no es el enlace de un buzón de Cipher.")
-    return b[2:1218], b[1218:].decode("utf-8", "replace")
+    try:
+        if not b or not 1218 <= len(b) <= 1218 + MAX_CARD_NAME or b[0] != 1 or b[1] != KEM_XWING:
+            raise ValueError("ficha")
+        XWing.encapsulate(b[2:1218])  # una clave que no vale da ValueError
+        return b[2:1218], b[1218:].decode("utf-8")
+    except ValueError as e:
+        raise CipherError("CARD", "Eso no es el enlace de un buzón de Cipher.") from e
 
 
 # --------------------------------------------------------------------------- #
@@ -371,6 +393,9 @@ def parse_header(b: bytes) -> Header:
             slots.append(Slot(kind, ct=body[1:1 + KEM_CT], wrapped=body[1 + KEM_CT:]))
     if o != end or not b[26]:
         raise CipherError("HEADER")
+    # Cada una puede estar dentro de los límites y, entre todas, tener el equipo ocupado una hora.
+    if sum(k.p1 * k.p2 for k in kdfs) > MAX_ARGON2 or sum(k.p1 for k in kdfs if k.id == KDF_PBKDF2) > MAX_PBKDF2:
+        raise CipherError("HEADER", "demasiadas derivaciones de clave")
     kdfs.sort(key=lambda k: k.p1 * k.p2)
     return Header(3, b[8:24], end + 32, b[:end], suite, 1 << b[6], slots, kdfs, b[end:end + 32])
 
@@ -429,12 +454,43 @@ class Item:
     def manifest(self) -> dict:
         if self.kind:
             return {"k": self.kind, "s": self.size}
-        d = {"n": self.name, "s": self.size}
+        d = {"n": well_formed(self.name), "s": self.size}
         if self.type:
             d["t"] = self.type
         if self.mtime:
             d["m"] = self.mtime
         return d
+
+
+def well_formed(s: str) -> str:
+    """Un nombre con bytes que no son texto, o con medio carácter suelto, no se puede guardar en UTF-8."""
+    return re.sub("[\ud800-\udfff]", "\ufffd", s)
+
+
+def read_json(b: bytes) -> dict:
+    """Lo que viene en un índice lo ha escrito quien sabía la clave, que no tiene por qué haber sido Cipher. Aquí se lee
+    igual que en la aplicación: sin NaN ni Infinity, y con los números enormes como infinitos."""
+    def no(x: str):
+        raise ValueError(x)
+    try:
+        m = json.loads(b.decode("utf-8"), parse_constant=no, parse_int=lambda s: int(s) if len(s) < 20 else float(s))
+    except RecursionError as e:
+        raise ValueError("demasiado anidado") from e
+    if not isinstance(m, dict):
+        raise ValueError("no es un objeto")
+    return m
+
+
+def exact_size(x) -> int:
+    """Un tamaño: entero, no negativo y exacto también en JavaScript."""
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x < 2 ** 53 or x != int(x):
+        raise ValueError("tamaño")
+    return int(x)
+
+
+def moment(x) -> int:
+    """Una fecha en milisegundos, o 0 si no lo es."""
+    return int(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) <= MAX_TIME else 0
 
 
 def padded_size(n: int) -> int:
@@ -559,15 +615,20 @@ class Container:
         if mlen > MAX_MANIFEST or 4 + mlen > self.total:
             raise CipherError("DAMAGED")
         try:
-            m = json.loads(b"".join(self._range(4, mlen)).decode("utf-8"))
+            m = read_json(b"".join(self._range(4, mlen)))
             at = 4 + mlen
+            if not isinstance(m["e"], list):
+                raise ValueError("lista")
             for e in m["e"]:
-                kind, name, size = e.get("k", ""), e.get("n", ""), e["s"]
-                if not isinstance(size, int) or size < 0 or not isinstance(name, str) or (not kind and "n" not in e):
+                kind, name, size, type_ = e.get("k"), e.get("n"), exact_size(e["s"]), e.get("t")
+                kind = "" if kind is None else kind
+                if kind and name is None:
+                    name = ""
+                if not isinstance(kind, str) or not isinstance(name, str):
                     raise ValueError("entrada")
-                self.entries.append(Entry(kind, name, size, str(e.get("t") or ""), int(e.get("m") or 0), at))
+                self.entries.append(Entry(kind, well_formed(name), size, type_ if isinstance(type_, str) else "", moment(e.get("m")), at))
                 at += size
-            self.created = int(m.get("c") or 0)
+            self.created = moment(m.get("c"))
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             raise CipherError("DAMAGED", "índice ilegible") from e
         if padded_size(at) != self.total:
@@ -588,7 +649,10 @@ class Container:
                 secret = got[s.kdf] + (keyfile if s.keyfile else b"")
             elif mailbox:
                 tried = True
-                secret = XWing.decapsulate(s.ct, mailbox)
+                try:
+                    secret = XWing.decapsulate(s.ct, mailbox)
+                except ValueError:  # no lo ha podido hacer ningún Cipher
+                    continue
             else:
                 continue
             try:
@@ -638,17 +702,19 @@ class Container:
         if not TAG < mlen <= 65552 or 76 + mlen + TAG > self.size:
             raise CipherError("TRUNCATED")
         try:
-            m = json.loads(self.gcm.decrypt(self._n2(0, 2), self._read(76, mlen), h.raw))
+            m = read_json(self.gcm.decrypt(self._n2(0, 2), self._read(76, mlen), h.raw))
         except (InvalidTag, ValueError) as e:
             raise CipherError("DAMAGED") from e
         self.start = 76 + mlen
         body = self.size - self.start
         self.n = -(-body // (h.chunk + TAG))
         size = body - self.n * TAG
-        if m.get("s", size) != size:
+        said, name, type_ = m.get("s"), m.get("n"), m.get("m")
+        if isinstance(said, (int, float)) and not isinstance(said, bool) and said != size:
             raise CipherError("TRUNCATED")
         text = m.get("t") == "text"
-        self.entries = [Entry("note" if text else "", "" if text else str(m.get("n") or "descifrado"), size, m.get("m") or "", m.get("d") or 0)]
+        name = "" if text else well_formed(name) if name and isinstance(name, str) else "descifrado"
+        self.entries = [Entry("note" if text else "", name, size, type_ if isinstance(type_, str) else "", moment(m.get("d")))]
 
     def _n2(self, i: int, flag: int) -> bytes:
         return self.h.iv + struct.pack(">I", i) + bytes([flag])
@@ -895,6 +961,11 @@ class Batch:
                 raise
             self.failed.append((path, e))
             return False
+        except Exception as e:  # algo que no se esperaba: que no deje a los demás sin mirar
+            if self.total == 1:
+                raise
+            self.failed.append((path, CipherError("UNEXPECTED", f"Error inesperado ({type(e).__name__}).")))
+            return False
 
     def end(self) -> None:
         if not self.failed:
@@ -907,12 +978,12 @@ class Batch:
 
 
 def cmd_encrypt(a) -> None:
-    to = a.to or []
+    to, digest = a.to or [], keyfile_digest(a.keyfile, new=True)
     password = None if to and not a.also_password else ask_password(a, confirm=True)
     suite, params = LEVELS[a.level]
     if a.profile:
         params = {"standard": params, "max": LEVELS["maximo"][1], "compat": (KDF_PBKDF2, 600000, 0, 0)}[a.profile]
-    locks, code = make_locks(a, password, keyfile_digest(a.keyfile), a.recovery, to, params)
+    locks, code = make_locks(a, password, digest, a.recovery, to, params)
     now = int(time.time() * 1000)
     jobs = [(a.output, a.paths)] if a.output else [(os.path.normpath(p) + ".enc", [p]) for p in a.paths]
     batch, done = Batch(len(jobs), "cifrar"), 0
@@ -1022,7 +1093,7 @@ def learn(index: str, opener: Opener, whole: bool = True) -> bool:
     try:
         with open(index, "rb") as f:
             c = opener(f)
-            data = json.loads(b"".join(c.data(e) for e in c.entries if e.kind == "backup"))
+            data = read_json(b"".join(c.data(e) for e in c.entries if e.kind == "backup"))
         for lk in data["locks"] + (data.get("before") or []):
             k = lk["kdf"]
             opener.masters[(Kdf(k["id"], k["p1"], k["p2"], k["p3"], bytes.fromhex(k["salt"])), 3)] = bytes.fromhex(lk["master"])
@@ -1033,7 +1104,7 @@ def learn(index: str, opener: Opener, whole: bool = True) -> bool:
         if whole:
             opener.missing += [path for path, enc, *_ in data["files"] if not os.path.isfile(os.path.join(os.path.dirname(index), enc))]
         return True
-    except (CipherError, ValueError, KeyError, TypeError) as e:
+    except (CipherError, ValueError, KeyError, TypeError, AttributeError) as e:
         if getattr(e, "code", "") not in ("", "DAMAGED", "TRUNCATED", "HEADER", "NOT_CIPHER"):
             raise
         sys.stderr.write(f"{index} está dañado.\n")
@@ -1080,7 +1151,14 @@ def older(paths: list[str], opener: Opener, batch: Batch) -> set[str]:
 def dated(name: str, ms: int) -> str:
     """«Viaje/foto.jpg» pasa a ser «Viaje/foto (2026-12-30 23.35).jpg»."""
     stem, ext = os.path.splitext(name)
-    return stem + time.strftime(" (%Y-%m-%d %H.%M)", time.localtime(ms / 1000)) + ext
+    return stem + (date(" (%Y-%m-%d %H.%M)", ms) or " (versión anterior)") + ext
+
+
+def date(form: str, ms: int) -> str:
+    try:
+        return time.strftime(form, time.localtime(ms / 1000))
+    except (OSError, OverflowError, ValueError):  # Windows no admite las de antes de 1970, y ninguno las del año 200.000
+        return ""
 
 
 def free_name(path: str) -> str:
@@ -1171,7 +1249,7 @@ def cmd_list(a) -> None:
         def work() -> None:
             with open(path, "rb") as f:
                 c = opener(f)
-            when = time.strftime(", cifrado el %d/%m/%Y a las %H:%M", time.localtime(c.created / 1000)) if c.created else ""
+            when = date(", cifrado el %d/%m/%Y a las %H:%M", c.created) if c.created else ""
             print(f"{path}: sello {c.h.seal}{when}{', versión anterior' if path in old else ''}")
             for e in c.entries:
                 print(f"  {human(e.size):>10}  {_HIDDEN.sub('?', opener.name(path, e)) or {'backup': '(índice de una copia)', 'mailbox': '(llave de un buzón)'}.get(e.kind, '(texto)')}")
@@ -1224,7 +1302,7 @@ def cmd_rekey(a) -> None:
                         pw = ask_password(a, confirm=True, prompt="Clave nueva: ", env="CIPHER_NEW_PASSWORD")
                     level = a.level or ("maximo" if c.h.suite == SUITE_DOUBLE else "alto")  # el que ya tenía
                     if level not in locks:
-                        locks[level], code = make_locks(a, pw, keyfile_digest(a.new_keyfile), code or a.recovery, [], LEVELS[level][1])
+                        locks[level], code = make_locks(a, pw, keyfile_digest(a.new_keyfile, new=True), code or a.recovery, [], LEVELS[level][1])
                     out.write(c.rekey(locks[level]))
                     f.seek(c.h.length)
                     for d in iter(lambda: f.read(1 << 20), b""):
@@ -1259,8 +1337,8 @@ def cmd_inspect(a) -> None:
 def cmd_text_encrypt(a) -> None:
     data = a.text.encode() if a.text is not None else sys.stdin.buffer.read()
     suite, params = LEVELS[a.level]
-    to = a.to or []
-    locks, code = make_locks(a, None if to else ask_password(a, confirm=True), keyfile_digest(a.keyfile), a.recovery, to, params)
+    to, digest = a.to or [], keyfile_digest(a.keyfile, new=True)
+    locks, code = make_locks(a, None if to else ask_password(a, confirm=True), digest, a.recovery, to, params)
     out = io.BytesIO()
     create(out, [Item.of(data, kind="note")], locks, suite, int(time.time() * 1000))
     print(armor(out.getvalue()))
@@ -1284,14 +1362,16 @@ APP_URL = "https://cipher-cifrado.github.io/cipher/"
 
 
 def cmd_mailbox_new(a) -> None:
+    name = _HIDDEN.sub("", well_formed(a.name)).strip()
+    card_name(name)  # antes de pedir la clave
     pw = ask_password(a, confirm=True)
     seed = os.urandom(32)
     suite, params = LEVELS[a.level]
     locks, code = make_locks(a, pw, None, a.recovery, [], params)
-    target = a.output or f"Buzón de {safe_part(a.name)}.enc"
+    target = a.output or f"Buzón de {safe_part(name)}.enc"
     with atomic(target, a.force) as f:
-        create(f, [Item.of(seed + a.name.encode("utf-8"), kind="mailbox")], locks, suite, int(time.time() * 1000))
-    card = base64.urlsafe_b64encode(mailbox_card(XWing.public_key(seed), a.name)).decode().rstrip("=")
+        create(f, [Item.of(seed + name.encode("utf-8"), kind="mailbox")], locks, suite, int(time.time() * 1000))
+    card = base64.urlsafe_b64encode(mailbox_card(XWing.public_key(seed), name)).decode().rstrip("=")
     sys.stderr.write(f"Guarda bien {target}: sin él y sin su clave no podrás abrir lo que te manden.\nReparte este enlace:\n\n")
     print(f"{APP_URL}#para={card}")
     show_code(code)
@@ -1333,8 +1413,8 @@ def own_window() -> bool:
 
 def main(argv: Optional[list[str]] = None) -> int:
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure") and not stream.isatty():
-            stream.reconfigure(encoding="utf-8")
+        if hasattr(stream, "reconfigure"):  # en Linux un nombre puede llevar bytes que no son texto
+            stream.reconfigure(errors="backslashreplace", **({} if stream.isatty() else {"encoding": "utf-8"}))
     try:
         code = run(list(sys.argv[1:] if argv is None else argv))
     except SystemExit as e:  # así termina argparse

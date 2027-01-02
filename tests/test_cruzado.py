@@ -210,6 +210,95 @@ def main() -> int:
                     ("poner la cabecera de otro fichero", two[1][:h] + two[0][h:])]:
         r = js({"do": "open", "path": put("sw", b), "password": PW})[0]
         ok(text + " se detecta", r.get("error") in ("DAMAGED", "TRUNCATED") and error(lambda: C.Container(io.BytesIO(b), PW).verify()) in ("DAMAGED", "TRUNCATED"), str(r))
+    # ---------------------------------------------------------------- escritos por quien sabe la clave, pero no por Cipher
+    k = C.Kdf(*FAST, bytes(16))
+    key, pre = os.urandom(32), C.MAGIC + bytes([3, 1, 16, 0]) + os.urandom(16)
+    plain = C.Suite(1, C.hkdf(key, pre[8:], C.label("payload", 1), 32))
+
+    def crafted(index: bytes, head: bytes = b"") -> bytes:
+        body = C.struct.pack("<I", len(index)) + index
+        body += bytes(C.padded_size(len(body)) - len(body))
+        cut = [body[i:i + chunk] for i in range(0, len(body), chunk)]
+        return (head or C.build_header(pre, key, [C.Lock(k.stretch(PW), k)])) + b"".join(plain.seal(C.nonce(i, i == len(cut) - 1), pre, x) for i, x in enumerate(cut))
+
+    def both(b: bytes) -> tuple:
+        """Qué dicen la aplicación y cipher.py del mismo fichero."""
+        r = js({"do": "open", "path": put("raro", b), "password": PW})[0]
+        try:
+            c = C.Container(io.BytesIO(b), PW)
+            c.verify()
+            mine = [c.created, [[e.kind, e.name, e.size, e.type, e.mtime] for e in c.entries]]
+        except C.CipherError as e:
+            mine = e.code
+        return r.get("error") or [r["created"], [[f["kind"], f["name"], f["size"], f["type"], f["mtime"]] for f in r["files"]]], mine
+
+    fine = [0, [["", "a", 0, "", 0]]]
+    odd = {
+        '{"e":[{"n":"a","s":0}]}': fine, '{"e":[{"n":"a","s":0.0}]}': fine, '{"e":[{"k":null,"n":"a","s":0}]}': fine, '{"e":[{"k":"","n":"a","s":0}]}': fine,
+        '{"e":[{"n":"a","s":0,"t":5,"m":"5"}]}': fine, '{"e":[{"n":"a","s":0,"t":[1],"m":[1]}]}': fine, '{"e":[{"n":"a","s":0,"m":1e400}]}': fine, '{"e":[{"n":"a","s":0,"m":9e15}]}': fine,
+        '{"c":"x","e":[{"n":"a","s":0}]}': fine, '{"c":1e400,"e":[{"n":"a","s":0}]}': fine, '{"c":' + "9" * 5000 + ',"e":[{"n":"a","s":0}]}': fine, '{"c":true,"e":[{"n":"a","s":0}]}': fine,
+        '{"c":7.9,"e":[{"n":"a","s":0,"m":-1.5}]}': [7, [["", "a", 0, "", -1]]], '{"e":[{"n":"\\ud800","s":0}]}': [0, [["", "\ufffd", 0, "", 0]]], '{"e":[{"n":"\\ud83d\\ude00","s":0}]}': [0, [["", "😀", 0, "", 0]]],
+        '{"e":[{"k":"futuro","s":0}]}': [0, [["futuro", "", 0, "", 0]]], '{"e":[]}': [0, []],
+        **{x: "DAMAGED" for x in (
+            "", "null", "5", "[]", "{}", '{"e":null}', '{"e":{}}', '{"e":"ab"}', '{"e":[null]}', '{"e":[3]}', '{"e":[[]]}', '{"e":[]}x', '{"e":[],}', '\ufeff{"e":[]}', '{"c":NaN,"e":[]}',
+            '{"e":[{"n":"a"}]}', '{"e":[{"n":"a","s":-1}]}', '{"e":[{"n":"a","s":0.5}]}', '{"e":[{"n":"a","s":false}]}', '{"e":[{"n":"a","s":"0"}]}', '{"e":[{"n":"a","s":99999999}]}', '{"e":[{"n":"a","s":9007199254740992}]}',
+            '{"e":[{"s":0}]}', '{"e":[{"n":5,"s":0}]}', '{"e":[{"n":null,"s":0}]}', '{"e":[{"k":5,"n":"a","s":0}]}', '{"e":[{"k":false,"n":"a","s":0}]}', '{"e":[{"k":"note","n":5,"s":0}]}')},
+    }
+    bad = {x[:60]: r for x, want in odd.items() if (r := both(crafted(x.encode()))) != (want, want)}
+    ok(f"{len(odd)} índices raros: las dos hacen lo mismo con cada uno", not bad, str(bad))
+    deep = crafted(b'{"e":[],"z":' + b"[" * 100000 + b"]" * 100000 + b"}")
+    ok("uno anidado sin fin no rompe cipher.py", error(lambda: C.Container(io.BytesIO(deep), PW)) == "DAMAGED")
+
+    with open(T("bueno"), "wb") as f:
+        C.create(f, [C.Item.of(b"hola", name="a")], [C.Lock(k.stretch(PW), k)], 1, 0, 16)
+    p = subprocess.run([sys.executable, os.path.join(os.path.dirname(AQUI), "cipher.py"), "verify", T("bueno"), put("hondo", deep), T("bueno")], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "CIPHER_PASSWORD": PW, "PYTHONIOENCODING": "utf-8"})
+    ok("   y los demás de la lista se miran igual", p.returncode == 1 and p.stdout.count("entero y sin cambios") == 2 and "1 de 3" in p.stderr, p.stdout + p.stderr)
+
+    def signed(slots: list) -> bytes:
+        raw = pre + C.struct.pack("<H", sum(map(len, slots))) + bytes([len(slots)]) + b"".join(slots)
+        return raw + C.hmac256(C.hkdf(key, pre[8:], C.label("header")), raw)
+    slot = lambda p, n=0: C.build_header(pre, key, [C.Lock(bytes(32), C.Kdf(*p, bytes([n] * 16)))])[27:-32]
+    mine = C.build_header(pre, key, [C.Lock(k.stretch(PW), k)])[27:-32]
+    index = b'{"e":[{"n":"a","s":0}]}'
+    ok("muchas cerraduras con la misma derivación valen", both(crafted(index, signed([mine] * 255))) == (fine, fine))
+    top, slow = (C.KDF_ARGON2ID, 2097152, 8, 1), (C.KDF_PBKDF2, 10_000_000, 0, 0)
+    heavy = {"una al máximo": ([slot(top)], ""), "dos": ([slot(top), slot(top, 1)], "HEADER"), "255": ([slot(top, n) for n in range(255)], "HEADER"), "PBKDF2 y Argon2id al máximo": ([slot(top), slot(slow)], ""),
+             "dos PBKDF2": ([slot(slow), slot(slow, 1)], "HEADER"), "justo por encima": ([slot(top), mine], "HEADER")}
+    got = {n: (js({"do": "inspect", "path": put("pesado", signed(x))})[0].get("error", ""), error(lambda: C.parse_header(signed(x)))) for n, (x, _) in heavy.items()}
+    ok("no se acepta una cabecera que pida más cálculo del debido entre todas sus cerraduras", got == {n: (w, w) for n, (_, w) in heavy.items()}, str(got))
+
+    # dos claves internas en un fichero: cada clave abriría una, pero la firma solo puede ser de la primera
+    k2 = C.Kdf(*FAST, bytes([1] * 16))
+    twin = crafted(index, signed([mine, C.build_header(pre, os.urandom(32), [C.Lock(k2.stretch("la otra"), k2)])[27:-32]]))
+    r = js({"do": "open", "path": put("twin", twin), "password": PW}, {"do": "open", "path": T("twin"), "password": "la otra"})
+    ok("un fichero no puede enseñar cosas distintas con dos claves", "files" in r[0] and r[1].get("error") == "DAMAGED" == error(lambda: C.Container(io.BytesIO(twin), "la otra")), str(r))
+
+    # fichero llave: los límites son para cifrar, y lo que ya se cifró sin ellos se sigue abriendo
+    empty, top = put("sin nada", b""), C.MAX_KEYFILE
+    C.MAX_KEYFILE = 2999
+    ok("un fichero llave vacío o demasiado grande no sirve para cifrar, pero sí para abrir", error(lambda: C.keyfile_digest(empty, new=True)) == "KEYFILE" == error(lambda: C.keyfile_digest(kf, new=True))
+       and C.keyfile_digest(empty) == hashlib.sha256().digest() and C.keyfile_digest(kf) == kd)
+    C.MAX_KEYFILE = top
+    some = [put(f"llave{n}", os.urandom(n)) for n in (1, 1 << 24, (1 << 24) + 1, 5 * (1 << 22), 23_456_789)]
+    r = js(*({"do": "digest", "path": p} for p in some))
+    ok("la huella de un fichero llave es la misma, entera o por partes", r == [C.keyfile_digest(p).hex() for p in some], str(r))
+
+    # buzones: claves y encapsulados imposibles, y nombres que no caben
+    m = js({"do": "mailbox", "name": "ñ" * 150})[0]
+    public, name = C.read_mailbox_card(m["card"])
+    ok("el nombre de un buzón que no cabe se corta sin partir una letra, y el enlace sirve", name == "ñ" * 100)
+    ok("cipher.py no lo acepta", error(lambda: C.mailbox_card(public, "ñ" * 101)) == "NAME" and C.mailbox_card(public, "ñ" * 100))
+    out = io.BytesIO()
+    C.create(out, [C.Item.of(b"x", name="x")], [C.Lock(mailbox=public)], 1, 0, 16)
+    b = bytearray(out.getvalue())
+    b[27 + 3 + 1 + 1088:27 + 3 + 1 + 1120] = bytes(32)
+    r = js({"do": "open", "path": put("nulo", bytes(b)), "seed": m["seed"]})[0]
+    ok("un encapsulado imposible es como el de otro buzón", r.get("error") == "BAD_MAILBOX" == error(lambda: C.Container(io.BytesIO(bytes(b)), mailbox=bytes.fromhex(m["seed"]))), str(r))
+    wrong = [bytes([1, 1]) + x + b"yo" for x in (public[:1184] + bytes(32), b"\xff" * 1152 + public[1152:])]
+    cards = [base64.urlsafe_b64encode(x).decode() for x in wrong]
+    r = js({"do": "card", "list": cards + [m["card"]]})[0]
+    ok("un enlace de buzón con una clave que no vale se rechaza al leerlo", r == [False, False, True] and all(error(lambda: C.read_mailbox_card(c)) == "CARD" for c in cards), str(r))
+
     ok("lo que no es de Cipher se reconoce", js({"do": "open", "path": put("no", b"%PDF-1.7 hola"), "password": "x"})[0].get("error") == "NOT_CIPHER")
     v9 = bytearray(two[0])
     v9[4] = 9
@@ -226,6 +315,8 @@ def main() -> int:
     r = js({"do": "text", "path": T("fz")})[0]
     ok("mensajes: se encuentran dentro de un correo, citados, en un enlace o en Base64", all(r["ok"]) and all(r["no"]), str(r))
     ok("mensajes: cipher.py lee los mismos", all(C.find_message(t) == open(T("fz"), "rb").read() for t in (r["armor"], "Hola\n" + r["armor"] + "\nadiós", "\r\n".join("> " + x for x in r["armor"].split("\n")))) and C.armor(open(T("fz"), "rb").read()) == r["armor"])
+    r = js({"do": "nonces", "times": 400})[0]
+    ok(f"ninguna pareja de clave y nonce se repite ({r.get('n')} cifrados con AES)", r.get("n", 0) > 5000 and r["n"] == r["distinct"], str(r))
     names = {"../../etc/passwd": "etc/passwd", "a\u202egpj.exe": "agpj.exe", "C:\\Windows\\x.txt": "C_/Windows/x.txt", "con.txt": "_con.txt", "...": "sin nombre", "": "sin nombre", "a/./b//c.": "a/b/c", "x\u200b.pdf": "x.pdf",
              ".git/.env": ".git/.env", " a. ": "a", "y" * 300 + ".jpeg": "y" * 235 + ".jpeg", "👨\u200d👩\u200d👧.jpg": "👨\u200d👩\u200d👧.jpg"}
     ok("los nombres recibidos no pueden salirse de la carpeta ni disfrazarse", all(C.safe_path(k).replace(os.sep, "/") == v for k, v in names.items()), str({k: C.safe_path(k) for k in names}))

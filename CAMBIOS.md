@@ -1,5 +1,24 @@
 # Cambios
 
+## 2.7.2
+
+Arreglos, casi todos en `cipher.py`, a partir de una revisión del cifrado. No se ha encontrado ningún fallo en él: lo que ya tengas cifrado vale tal como está, y el formato no cambia.
+
+- **El fichero llave no puede estar vacío.** La terminal lo aceptaba, aunque no protege nada y la aplicación no lo admite. Tampoco puede pasar de 500 MB. Lo que ya se cifró así se sigue abriendo con `cipher.py`.
+- **El nombre de un buzón tiene un máximo** de 200 letras, o menos si llevan tildes. Con uno más largo, la terminal daba un enlace que nadie podía usar. Si ya tienes un buzón así, ábrelo en la aplicación y te dará un enlace que sirve.
+- **Un fichero hecho a propósito para estropear la lectura** ya no impide mirar los que vienen detrás.
+- **El cálculo que puede pedir un fichero tiene un tope.** Uno malicioso podía tener el equipo ocupado cerca de una hora, tanto en la aplicación como en la terminal. Ahora, en un equipo normal, menos de un minuto.
+- La aplicación y `cipher.py` aceptan y rechazan lo mismo, también con ficheros que no ha escrito Cipher. Hay pruebas nuevas que lo comprueban.
+- En Linux se pueden cifrar ficheros con nombres que no son texto válido.
+- En la aplicación, un fichero llave grande ya no se carga entero en la memoria.
+- El formato y la seguridad están mejor explicados: los límites, qué pasa si falta memoria y qué se comprueba al abrir.
+
+### Qué descargar
+
+- `cipher.html`: la aplicación. Guárdala donde quieras y ábrela con el navegador.
+- `cipher.py`: lo mismo desde la terminal, con Python.
+- `cipher-windows.exe`: `cipher.py` para Windows, sin necesidad de Python. No está firmado, así que Windows avisará de que no conoce a su autor.
+
 ## 2.7.1
 
 Arreglos en las copias, a partir de una segunda revisión. Las que ya tengas valen tal como están, y el formato no cambia.

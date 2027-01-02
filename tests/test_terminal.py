@@ -102,6 +102,20 @@ def main() -> int:
         ok("rekey avisa si deja de hacer falta el fichero llave", o.bien and "ya no hará falta el fichero llave" in o.queja and Orden("verify", en("doble.enc"), clave="nueva").bien, o.queja)
         ok("y el nivel máximo sigue siéndolo", "512" in Orden("inspect", en("doble.enc")).sale)
 
+        pon(en("nada"), b"")
+        for orden in (("encrypt", "--keyfile", en("nada"), en("llave.bin")), ("text-encrypt", "--keyfile", en("nada"), "--text", "x"), ("rekey", "--new-keyfile", en("nada"), en("doble.enc"))):
+            o = Orden(*orden, clave="nueva", CIPHER_NEW_PASSWORD="otra")
+            ok(f"{orden[0]} no acepta un fichero llave vacío", o.codigo == 1 and "está vacío" in o.queja and not o.sale, o.sale + o.queja)
+        ok("y no deja nada a medias", not os.path.exists(en("llave.bin.enc")) and Orden("verify", en("doble.enc"), clave="nueva").bien)
+        if sys.platform == "linux":  # ahí un nombre puede no ser texto
+            raro = os.path.join(os.fsencode(d), b"mal\xff.txt")
+            with open(raro, "wb") as f:
+                f.write(b"raro")
+            o = Orden("encrypt", raro)
+            ok("un nombre con bytes que no son texto se puede cifrar", o.bien and os.path.exists(raro + b".enc"), o.queja)
+            o = Orden("decrypt", raro + b".enc", "-o", en("raros", ""))
+            ok("y abrir", o.bien and lee(en("raros", "mal\ufffd.txt")) == b"raro", o.queja)
+
         o = Orden("text-encrypt", entrada="Un secreto ñ €\nen dos líneas\n")
         ok("text-encrypt", o.bien and o.sale.startswith("-----BEGIN CIPHER MESSAGE-----"), o.queja)
         r = Orden("text-decrypt", entrada="> " + o.sale.replace("\n", "\n> "))
@@ -112,6 +126,9 @@ def main() -> int:
         o = Orden("mailbox-new", "Gestoría", "-o", en("buzon.enc"))
         enlace = re.search(r"https://\S+#para=\S+", o.sale + o.queja)
         ok("mailbox-new da un enlace", o.bien and enlace, (o.sale + o.queja)[:300])
+        for nombre, queja in (("ñ" * 101, "demasiado largo"), (" ", "necesita un nombre")):
+            o = Orden("mailbox-new", nombre, "-o", en("otro.enc"))
+            ok(f"un buzón no puede llamarse así: {queja}", o.codigo == 1 and queja in o.queja and not os.path.exists(en("otro.enc")), o.sale + o.queja)
         pon(en("carta.txt"), b"para el buzon")
         o = Orden("encrypt", "--to", enlace.group(), en("carta.txt"), clave="no se usa")
         ok("cifrar para un buzón no pide clave", o.bien, o.queja)

@@ -7,6 +7,7 @@ const S = {
   phrase: null,       // frase creada por la aplicación: { text, bits }
   name: '',           // nombre que tenía, si se está modificando algo ya cifrado
   keyfile: null,      // { name, digest }
+  reading: null,      // el que se está leyendo para eso
   to: null,           // buzón de destino: { name, publicKey }
   mailbox: null,      // buzón propio con el que abrir: { name, seed }
   nextId: C.random(16),
@@ -226,6 +227,7 @@ function renderKey() {
 function missing() {
   const opening = mode() === 'abrir';
   if (!S.ready) return 'Comprobando este navegador…';
+  if (S.reading) return 'Leyendo el fichero llave…'; // que no se cifre sin él
   if (opening) {
     const list = sealedItems();
     if (list.every((i) => i.info.mailbox && !i.info.password)) {
@@ -263,9 +265,17 @@ function renderKeyfileNeed(show, always) {
 }
 async function setKeyfile(file) {
   if (!file) return;
-  if (!file.size) { toast('Ese fichero está vacío: no sirve como llave.'); return; }
-  if (file.size > 5e8) { toast('Elige un fichero llave de menos de 500 MB.'); return; }
-  S.keyfile = { name: file.name.replace(HIDDEN, ''), digest: await C.sha256(new Uint8Array(await file.arrayBuffer())) };
+  const opening = mode() === 'abrir'; // la terminal admitía cualquiera hasta la 2.7.1
+  if (!file.size) { toast('Ese fichero está vacío: no sirve como llave.' + (opening ? ' Si se cifró así, ábrelo con cipher.py.' : '')); return; }
+  if (file.size > 5e8) { toast(opening ? 'Ese fichero llave pasa de 500 MB. Ábrelo con cipher.py.' : 'Elige un fichero llave de 500 MB como mucho.'); return; }
+  S.reading = file;
+  renderAction();
+  try {
+    const digest = await C.digestOf(file);
+    if (S.reading !== file) return; // se ha elegido otro, o se ha empezado de nuevo
+    S.keyfile = { name: file.name.replace(HIDDEN, ''), digest };
+  } catch (e) { if (S.reading === file) toast(explain(e)); }
+  if (S.reading === file) S.reading = null;
   render();
 }
 

@@ -30,10 +30,15 @@
   const CHUNK_LOG2 = 20;
   const MAX_MANIFEST = 32 * 1024 * 1024;
   const MIN_CONTENT = 128;
+  const MAX_ARGON2 = 16777216; // memoria en KiB por pasadas: lo que puede pedir una cerradura, y también todas las de un fichero
+  const MAX_PBKDF2 = 10000000;
+  const MAX_TIME = 8.64e15; // la fecha más lejana que entiende JavaScript, en milisegundos
+  const MAX_CARD_NAME = 200; // bytes
   const WIDTH = 4; // bloques en paralelo
 
   const te = new TextEncoder();
   const td = new TextDecoder('utf-8', { fatal: true });
+  const tdIndex = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); // el índice no lleva marca de orden: si la hay, no es JSON
 
   /* Niveles de protección al cifrar. p = 1 a propósito: un navegador calcula Argon2id en un solo hilo,
    * así que más "carriles" no aceleran nada aquí y sí se lo pondrían más fácil a quien ataque. */
@@ -110,6 +115,19 @@
   // ------------------------------------------------------------------ primitivas
   async function sha256(data) {
     return subtle ? u8(await subtle.digest('SHA-256', data)) : V.sha256(data);
+  }
+  /* La huella de un fichero entero. Los grandes, por partes, para no tenerlos enteros en memoria: eso Web Crypto no sabe hacerlo. */
+  async function digestOf(blob) {
+    const r = reader(blob);
+    const part = 4 * 1024 * 1024;
+    if (r.size <= 4 * part) return sha256(await r.read(0, r.size));
+    const h = V.sha256.create();
+    for (let at = 0; at < r.size; at += part) {
+      const b = await r.read(at, part);
+      if (b.length !== Math.min(part, r.size - at)) fail('READ', blob.name);
+      h.update(b);
+    }
+    return h.digest();
   }
   async function hmac(key, data) {
     if (!subtle) return V.hmac(key, data);
@@ -233,8 +251,8 @@
   // ------------------------------------------------------------------ cabecera
   function readKdf(id, p1, p2, p3, salt) {
     const ok = id === KDF_ARGON2ID
-      ? p1 >= 8192 && p1 <= 2097152 && p2 >= 1 && p2 <= 20 && p3 >= 1 && p3 <= 16 && p1 * p2 <= 16777216
-      : id === KDF_PBKDF2 && p1 >= 100000 && p1 <= 10000000 && p2 === 0 && p3 === 0;
+      ? p1 >= 8192 && p1 <= 2097152 && p2 >= 1 && p2 <= 20 && p3 >= 1 && p3 <= 16 && p1 * p2 <= MAX_ARGON2
+      : id === KDF_PBKDF2 && p1 >= 100000 && p1 <= MAX_PBKDF2 && p2 === 0 && p3 === 0;
     if (!ok) fail('HEADER', 'derivación de clave fuera de los límites admitidos');
     return { id, p1, p2, p3, salt };
   }
@@ -288,6 +306,9 @@
     if (o !== end || !count) fail('HEADER');
     const kdfs = [];
     for (const s of slots) if (s.kdf && !kdfs.some((k) => sameKdf(k, s.kdf))) kdfs.push(s.kdf);
+    // Cada una puede estar dentro de los límites y, entre todas, tener el equipo ocupado una hora.
+    const work = (id) => kdfs.reduce((a, k) => a + (k.id !== id ? 0 : id === KDF_ARGON2ID ? k.p1 * k.p2 : k.p1), 0);
+    if (work(KDF_ARGON2ID) > MAX_ARGON2 || work(KDF_PBKDF2) > MAX_PBKDF2) fail('HEADER', 'demasiadas derivaciones de clave');
     kdfs.sort((x, y) => x.p1 * x.p2 - y.p1 * y.p2); // la más barata primero: es la que se prueba antes
     return { version, suite, chunk: 2 ** b[6], id: b.slice(8, 24), slots, kdfs, raw: b.slice(0, end), mac: b.slice(end, end + 32), length: end + 32 };
   }
@@ -531,7 +552,7 @@
         secret = slot.keyfile ? concat(m.master, creds.keyfile) : m.master.slice();
       } else if (creds.mailbox) {
         tried = true;
-        secret = V.xwing.decapsulate(slot.ct, creds.mailbox);
+        try { secret = V.xwing.decapsulate(slot.ct, creds.mailbox); } catch (e) { continue; } // no lo ha podido hacer ningún Cipher
       } else continue;
       const c = await slotCipher(h.suite, slot.type === SLOT_MAILBOX ? { type: slot.type, salt: h.id } : slot, secret);
       wipe(secret);
@@ -542,6 +563,10 @@
     if (!tried) fail(h.slots.some((s) => s.type === SLOT_MAILBOX) ? 'MAILBOX_REQUIRED' : 'BAD_KEY');
     return fail(usedKeyfile ? 'BAD_KEY_OR_KEYFILE' : 'BAD_KEY');
   }
+
+  // Lo que viene en un índice lo ha escrito quien sabía la clave, que no tiene por qué haber sido Cipher.
+  const moment = (x) => (Math.abs(x) <= MAX_TIME && typeof x === 'number' ? Math.trunc(x) || 0 : 0);
+  const wellFormed = (s) => s.replace(/\p{Cs}/gu, '\ufffd'); // medio carácter suelto no se puede guardar en UTF-8
 
   async function openV3(src, h, creds, known) {
     const { fileKey, preamble, slot } = known || await unlock(h, creds);
@@ -593,19 +618,22 @@
     const parts = [];
     await range(4, mlen, (d) => { parts.push(d.slice()); });
     let manifest;
-    try { manifest = JSON.parse(td.decode(concat(...parts))); } catch (e) { fail('DAMAGED', 'índice ilegible'); }
+    try { manifest = JSON.parse(tdIndex.decode(concat(...parts))); } catch (e) { fail('DAMAGED', 'índice ilegible'); }
     const entries = [];
     let at = 4 + mlen;
     if (!manifest || !Array.isArray(manifest.e)) fail('DAMAGED', 'índice ilegible');
     for (const e of manifest.e) {
-      if (!e || !Number.isSafeInteger(e.s) || e.s < 0 || (!e.k && typeof e.n !== 'string')) fail('DAMAGED', 'índice ilegible');
-      entries.push({ kind: e.k || '', name: e.n || '', size: e.s, type: typeof e.t === 'string' ? e.t : '', mtime: Number.isFinite(e.m) ? e.m : 0, at });
+      if (!e || !Number.isSafeInteger(e.s) || e.s < 0) fail('DAMAGED', 'índice ilegible');
+      const kind = e.k === undefined || e.k === null ? '' : e.k;
+      const name = kind && (e.n === undefined || e.n === null) ? '' : e.n;
+      if (typeof kind !== 'string' || typeof name !== 'string') fail('DAMAGED', 'índice ilegible');
+      entries.push({ kind, name: wellFormed(name), size: e.s, type: typeof e.t === 'string' ? e.t : '', mtime: moment(e.m), at });
       at += e.s;
     }
     if (paddedSize(at) !== total) fail('DAMAGED', 'el tamaño no cuadra con el índice');
 
     return {
-      version: 3, id: h.id, created: Number.isFinite(manifest.c) ? manifest.c : 0, double: h.suite === SUITE_DOUBLE,
+      version: 3, id: h.id, created: moment(manifest.c), double: h.suite === SUITE_DOUBLE,
       openedWith: slot.type === SLOT_MAILBOX ? 'mailbox' : slot.recovery ? 'recovery' : 'password',
       entries,
       read: (i, onData, hooks) => range(entries[i].at, entries[i].size, onData, hooks),
@@ -637,12 +665,13 @@
     if (mlen <= TAG || mlen > 65552 || 76 + mlen + TAG > src.size) fail('TRUNCATED');
     let meta;
     try { meta = JSON.parse(td.decode(await cipher.open(n2(0, 2), h.raw, await src.read(76, mlen)))); } catch (e) { fail('DAMAGED'); }
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) fail('DAMAGED');
     const start = 76 + mlen;
     const body = src.size - start;
     const step = h.chunk + TAG;
     const n = Math.ceil(body / step);
     const isText = meta.t === 'text';
-    const entry = { kind: isText ? 'note' : '', name: isText ? '' : String(meta.n || 'descifrado'), size: body - n * TAG, type: meta.m || '', mtime: meta.d || 0 };
+    const entry = { kind: isText ? 'note' : '', name: isText ? '' : wellFormed((typeof meta.n === 'string' && meta.n) || 'descifrado'), size: body - n * TAG, type: typeof meta.m === 'string' ? meta.m : '', mtime: moment(meta.d) };
     const read = (_i, onData, hooks) => {
       let done = 0;
       return ordered(0, n, async (i) => {
@@ -718,10 +747,19 @@
 
   // ------------------------------------------------------------------ buzones (X25519 + ML-KEM-768)
   /* Ficha pública de un buzón: versión, tipo, clave pública y nombre. Cabe en un enlace. */
-  function mailboxCard(publicKey, name) { return concat(Uint8Array.of(1, KEM_XWING), publicKey, te.encode(name)); }
+  function mailboxCard(publicKey, name) { // un nombre que no quepa se corta: más vale eso que un enlace que nadie pueda usar
+    const n = te.encode(name);
+    let z = Math.min(n.length, MAX_CARD_NAME);
+    while (z < n.length && (n[z] & 0xc0) === 0x80) z--; // sin partir una letra
+    return concat(Uint8Array.of(1, KEM_XWING), publicKey, n.subarray(0, z));
+  }
   function readMailboxCard(b) {
-    if (!b || b.length < 1218 || b.length > 1218 + 200 || b[0] !== 1 || b[1] !== KEM_XWING) return null;
-    try { return { publicKey: b.slice(2, 1218), name: td.decode(b.subarray(1218)) }; } catch (e) { return null; }
+    if (!b || b.length < 1218 || b.length > 1218 + MAX_CARD_NAME || b[0] !== 1 || b[1] !== KEM_XWING) return null;
+    try {
+      const publicKey = b.slice(2, 1218);
+      V.xwing.encapsulate(publicKey); // si la clave no vale, mejor saberlo aquí que después de elegir qué mandar
+      return { publicKey, name: td.decode(b.subarray(1218)) };
+    } catch (e) { return null; }
   }
   function newMailbox() { const seed = random(32); return { seed, publicKey: V.xwing.keygen(seed).publicKey }; }
   const mailboxPublicKey = (seed) => V.xwing.keygen(seed).publicKey;
@@ -776,7 +814,7 @@
     newRecoveryCode, readRecoveryCode,
     armor, findMessage, toBase64, toBase64Url, fromBase64,
     newMailbox, mailboxPublicKey, mailboxCard, readMailboxCard,
-    sha256, paddedSize, random, hex, unhex, concat, wipe,
+    sha256, digestOf, paddedSize, random, hex, unhex, concat, wipe,
     backend: () => ({ nativo: !!subtle, chacha: nativeChacha }),
   };
 })(typeof self !== 'undefined' ? self : globalThis);

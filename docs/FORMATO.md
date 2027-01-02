@@ -80,7 +80,9 @@ cifrada  = cifrar(k, nonce = 12 ceros, AAD = preámbulo, clave interna)
 
 El nonce puede ser cero porque cada `k` se usa una sola vez.
 
-**De la clave escrita a bytes.** Si, quitando espacios, guiones y puntos, y pasando `I` y `L` a `1` y `O` a `0`, es un código de recuperación válido, se usa su forma normal (mayúsculas, en grupos de cinco con guiones). Si no, el texto en UTF-8 normalizado a NFC, para que las tildes den los mismos bytes en Windows, Mac y móvil.
+**El fichero llave** puede ser cualquiera de entre 1 y 500 000 000 bytes. Es un límite para quien cifra. Hasta la 2.7.1, `cipher.py` admitía también los vacíos y los mayores, y por eso al abrir no los rechaza.
+
+**De la clave escrita a bytes.** Si, quitando espacios, guiones (también el bajo y los largos) y puntos, y pasando `I` y `L` a `1` y `O` a `0`, es un código de recuperación válido, se usa su forma normal (mayúsculas, en grupos de cinco con guiones). Si no, el texto en UTF-8 normalizado a NFC, para que las tildes den los mismos bytes en Windows, Mac y móvil.
 
 **Código de recuperación.** 24 símbolos al azar (120 bits) y uno de control, del alfabeto `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. El de control es Luhn en base 32: recorriendo los 24 de derecha a izquierda se duplica uno sí y uno no, empezando por el último; se suman cociente y resto entre 32 de cada uno, y el control es `(32 − suma mod 32) mod 32`.
 
@@ -92,9 +94,11 @@ El nonce puede ser cero porque cada `k` se usa una sola vez.
 | Nivel máximo | 2 | 512 MiB | 4 | 1 |
 | Código de recuperación | el del fichero | 8 MiB | 1 | 1 |
 
-El código de recuperación no necesita un paso caro: nadie puede probar 2¹²⁰ códigos.
+El código de recuperación no necesita un paso caro: nadie puede probar 2¹²⁰ códigos. Y abre por sí solo: aunque la clave exija un fichero llave, el código no.
 
-**Límites al leer.** Fuera de ellos se rechaza el fichero, para que uno malicioso no pueda agotar el equipo: Argon2id, de 8 MiB a 2 GiB, de 1 a 20 pasadas, de 1 a 16 carriles y memoria × pasadas de 16 GiB como mucho; PBKDF2, de 100 000 a 10 millones de iteraciones.
+Son los valores de partida. Si al cifrar falta memoria, la aplicación la baja a la mitad las veces que haga falta, hasta 64 MiB, y lo dice. Las pasadas y el conjunto no cambian. `cipher.py` no la baja: da un error. Al abrir valen siempre los que estén escritos en la cabecera.
+
+**Límites al leer.** Fuera de ellos se rechaza el fichero, para que uno malicioso no pueda agotar el equipo: Argon2id, de 8 MiB a 2 GiB, de 1 a 20 pasadas, de 1 a 16 carriles y memoria × pasadas de 16 GiB como mucho; PBKDF2, de 100 000 a 10 millones de iteraciones. Esos dos máximos valen también para la suma de todas las derivaciones distintas de una cabecera: si no, con 255 cerraduras dentro de los límites se podría tener un equipo calculando una hora.
 
 ### Tipo 2: buzón
 
@@ -109,7 +113,7 @@ encapsulado, secreto = X-Wing.Encaps(clave pública del buzón)
 k                    = HKDF(secreto, identificador, "mailbox" + conjunto, 32 o 64)
 ```
 
-X-Wing es el de [draft-connolly-cfrg-xwing-kem](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/). La clave privada es su semilla de 32 bytes.
+X-Wing es el de [draft-connolly-cfrg-xwing-kem](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/). La clave privada es su semilla de 32 bytes. Si el encapsulado no es válido, esa cerradura no se abre, igual que si fuera de otro buzón.
 
 ## Contenido
 
@@ -129,6 +133,14 @@ tamaño del índice (4) ‖ índice ‖ contenido 1 ‖ contenido 2 ‖ … ‖ 
 ```
 
 `c` es cuándo se cifró, en milisegundos desde 1970. En cada entrada, `s` es el tamaño, `n` la ruta con `/`, `t` el tipo y `m` la fecha de modificación. Las entradas con `k` no son ficheros: `note` es un texto en UTF-8, `mailbox` es la llave de un buzón y `backup`, el índice de una [copia de carpeta](#copias-de-una-carpeta). `c`, `t` y `m` pueden faltar.
+
+Al leerlo, para que todos los programas acepten lo mismo:
+
+- Es un objeto, y `e`, una lista. No lleva marca de orden de bytes ni valores que no sean JSON, como `NaN`.
+- `s` es un entero de 0 a 2⁵³ − 1. `k`, si está, es un texto, y uno vacío es como si no estuviera. `n` es un texto, y solo puede faltar cuando hay `k`. Si algo de esto no se cumple, el fichero está dañado.
+- `c` y `m` que no sean números de ±8,64 × 10¹⁵ como mucho valen 0, y una `t` que no sea un texto, nada. Los decimales se quitan.
+- Medio par sustituto suelto en `n` se cambia por U+FFFD.
+- Un programa puede rechazar un índice con más de cien niveles anidados. Cipher no escribe más de tres.
 
 **El relleno** lleva la tira a un tamaño redondo, para que no delate el original. Es [Padmé](https://petsymposium.org/popets/2019/popets-2019-0056.php), con un mínimo de 128 bytes: si `E = ⌊log₂ n⌋` y `S = ⌊log₂ E⌋ + 1`, se redondea hacia arriba al siguiente múltiplo de `2^(E−S)`. Crece un 12 % como mucho, y en ficheros grandes menos de un 3 %.
 
@@ -151,6 +163,8 @@ Con el número y la marca de último, un bloque cambiado de sitio, repetido, qui
 5. Leer el índice, comprobar que los tamaños cuadran con el total, relleno incluido.
 6. Descifrar lo que se pida. No se entrega ningún bloque que no sea auténtico.
 
+Abrirlo comprueba la cabecera, el final y el índice. Sacar un fichero comprueba, además, los bloques que ocupa. Para saber que todo está bien hay que recorrerlos todos, relleno incluido: es lo que hace Cipher al terminar de cifrar, y `cipher.py verify`.
+
 Los nombres del índice vienen de fuera: antes de usarlos como rutas hay que quitar `..`, barras iniciales y caracteres de control.
 
 **Cambiar las cerraduras** es escribir otra cabecera con el mismo preámbulo y la misma clave interna, y dejar los bloques como están.
@@ -163,7 +177,7 @@ Los nombres del índice vienen de fuera: antes de usarlos como rutas hay que qui
 
 **Sobre.** Un HTML con el motor de Cipher y el fichero en Base64 dentro de `<script type="text/plain" id="contenido">`.
 
-**Enlace de un buzón.** `#para=` y, en Base64 para URL: `01 01 ‖ clave pública X-Wing (1216) ‖ nombre en UTF-8`. Su sello sale de los 16 primeros bytes del SHA-256 de la clave pública.
+**Enlace de un buzón.** `#para=` y, en Base64 para URL: `01 01 ‖ clave pública X-Wing (1216) ‖ nombre en UTF-8`, con 200 bytes como mucho para el nombre. Su identificador son los 16 primeros bytes del SHA-256 de la clave pública. De él sale el dibujo del sello, y sus 8 primeros bytes son las 16 cifras que se comparan con el dueño. El nombre no cuenta: cualquiera puede poner el que quiera.
 
 **Fichero de un buzón.** Un fichero v3 normal, con una entrada `mailbox`: semilla (32) ‖ nombre en UTF-8.
 
@@ -233,4 +247,4 @@ Detrás: tamaño del índice cifrado (4), el índice (contador 0, marca 2) y los
 
 ### v1
 
-`BCPH ‖ 1 ‖ iteraciones (4) ‖ sal (16) ‖ IV (12) ‖ AES-256-GCM`, sin AAD, con la clave de PBKDF2-HMAC-SHA-256 sobre el texto sin normalizar. En los ficheros, el contenido empieza por el tamaño del nombre (2) y el nombre.
+`BCPH ‖ 1 ‖ iteraciones (4) ‖ sal (16) ‖ IV (12) ‖ AES-256-GCM`, sin AAD, con la clave de PBKDF2-HMAC-SHA-256 sobre el texto sin normalizar. En los ficheros, el contenido empieza por el tamaño del nombre (2) y el nombre. Como va todo en un bloque, hay que tenerlo entero en memoria: la aplicación los abre de hasta 2 GiB.
