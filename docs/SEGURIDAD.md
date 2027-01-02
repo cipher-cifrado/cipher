@@ -9,7 +9,7 @@ Alguien consigue lo que has cifrado: un disco perdido, una cuenta de correo roba
 - No puede leer el contenido, ni los nombres de los ficheros, ni cuántos hay, ni sus fechas.
 - Del tamaño solo sabe una aproximación.
 - No puede cambiar nada sin que se note al abrirlo.
-- Para adivinar la clave tiene que gastar 256 MiB de memoria y un buen rato de cálculo **por cada intento**.
+- Para adivinar la clave tiene que gastar 256 MiB de memoria y un buen rato de cálculo **por cada intento**. Si se cifró en un dispositivo con poca memoria puede ser menos, nunca por debajo de 64 MiB: se ve en «Con qué está cifrado», al ir a abrirlo.
 
 ## De qué no protege
 

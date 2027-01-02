@@ -23,6 +23,7 @@ function clearForm() {
   S.phrase = null;
   S.name = '';
   S.keyfile = null;
+  S.reading = null;
   S.to = null;
   S.mailboxFile = null;
   S.mailboxName = '';

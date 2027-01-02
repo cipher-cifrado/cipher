@@ -226,7 +226,7 @@
     <p>Cada fichero se cifra con una clave interna al azar de 256 bits. Lo que tú escribes no cifra el contenido: abre la cerradura que guarda esa clave interna. Por eso puede haber varias cerraduras (tu clave, el código de recuperación, un buzón) y cambiar una sin tocar el resto.</p>
     <table>
       <tr><th scope="row">Contenido</th><td>AES-256-GCM en bloques de 1 MiB, numerados y autenticados. En el nivel máximo, además, ChaCha20-Poly1305 por encima, con otra clave.</td></tr>
-      <tr><th scope="row">Tu clave</th><td>Argon2id con 256 MiB de memoria y 3 pasadas (512 MiB y 4 en el nivel máximo).</td></tr>
+      <tr><th scope="row">Tu clave</th><td>Argon2id con 256 MiB de memoria y 3 pasadas (512 MiB y 4 en el nivel máximo). Si el dispositivo tiene poca memoria, usa menos y te lo dice.</td></tr>
       <tr><th scope="row">Cabecera</th><td>Firmada con HMAC-SHA-256.</td></tr>
       <tr><th scope="row">Buzones</th><td>X25519 y ML-KEM-768 combinados (X-Wing), preparados para ordenadores cuánticos.</td></tr>
       <tr><th scope="row">Tamaño</th><td>Redondeado con relleno (Padmé), para que no delate cuál es el original.</td></tr>

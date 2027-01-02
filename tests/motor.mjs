@@ -107,6 +107,33 @@ const actions = {
       no: ['hola', 'QkNQ', '', '-----BEGIN CIPHER MESSAGE-----\n%%%\n-----END CIPHER MESSAGE-----'].map((t) => C.findMessage(t) === null),
     };
   },
+  async digest(o) { return C.hex(await C.digestOf(new Blob([readFileSync(o.path)]))); },
+  async card(o) { return o.list.map((c) => !!C.readMailboxCard(C.fromBase64(c))); },
+  /* Cifra muchas veces de todas las formas y cuenta si alguna pareja de clave y nonce sale dos veces: no puede pasar nunca. */
+  async nonces(o) {
+    const seen = new Set();
+    let n = 0;
+    const real = crypto.subtle.encrypt;
+    const names = new WeakMap();
+    const imported = crypto.subtle.importKey;
+    const note = (key, iv) => { n++; seen.add(names.get(key) + Buffer.from(iv).toString('hex')); };
+    crypto.subtle.importKey = async function importKey(f, raw, ...rest) { const k = await imported.call(this, f, raw, ...rest); names.set(k, Buffer.from(raw).toString('hex')); return k; };
+    crypto.subtle.encrypt = function encrypt(a, k, d) { if (a.name === 'AES-GCM') note(k, a.iv); return real.call(this, a, k, d); };
+    try {
+      const list = [...await locks([{ password: 'uno' }, { password: 'dos', recovery: true }])];
+      list.push({ ...list[0], keyfile: C.random(32) });
+      const box = C.newMailbox().publicKey;
+      const id = C.random(16);
+      for (let i = 0; i < o.times; i++) {
+        const all = i % 10 ? list : [...list, { type: 'mailbox', publicKey: box }, { type: 'mailbox', publicKey: box }];
+        const parts = [];
+        await C.create({ entries: [{ name: 'a', data: new Uint8Array(i % 10 ? 9 : 200000) }], suite: 1 + (i % 2), locks: all, id: i % 3 ? undefined : id, _chunkLog2: 16, onChunk: async (c) => { parts.push(c.slice()); } });
+        const s = await C.open(C.concat(...parts), { masters: [list[0]] });
+        for (let j = 0; j < 3; j++) await s.rekey(all);
+      }
+    } finally { crypto.subtle.encrypt = real; crypto.subtle.importKey = imported; }
+    return { n, distinct: seen.size };
+  },
   async codes(o) { return { read: o.list.map((c) => C.readRecoveryCode(c)), made: Array.from({ length: 200 }, () => C.newRecoveryCode()) }; },
   async sizes(o) { return o.list.map((n) => C.paddedSize(n)); },
   async mailbox(o) { const m = C.newMailbox(); return { seed: C.hex(m.seed), card: C.toBase64Url(C.mailboxCard(m.publicKey, o.name)) }; },
